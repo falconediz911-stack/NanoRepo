@@ -177,6 +177,18 @@ _nanoos_sddm_compositor() {
   fi
 }
 
+# 13. NVIDIA: keep video memory across suspend. Without nvidia-suspend /
+#     -resume the Wayland desktop loses its GPU buffers on resume (black
+#     screen, corrupted windows, KWin crash). Enabled once.
+_nanoos_nvidia_sleep() {
+  pacman -Qq nvidia-utils >/dev/null 2>&1 || return
+  [ -e /var/lib/nanoos/nvidia-sleep-enabled ] && return
+  systemctl enable nvidia-suspend.service nvidia-hibernate.service \
+    nvidia-resume.service nvidia-suspend-then-hibernate.service >/dev/null 2>&1 || return
+  mkdir -p /var/lib/nanoos && touch /var/lib/nanoos/nvidia-sleep-enabled
+  echo ":: NanoOS: NVIDIA sleep support enabled (fixes desktop crashes after resume)."
+}
+
 _nanoos_update() {
   _nanoos_identity
   _nanoos_windows_clock
@@ -190,6 +202,7 @@ _nanoos_update() {
   _nanoos_zshrc_refresh
   _nanoos_cpu_boost_unit
   _nanoos_sddm_compositor
+  _nanoos_nvidia_sleep
 }
 
 post_install() { _nanoos_update; }

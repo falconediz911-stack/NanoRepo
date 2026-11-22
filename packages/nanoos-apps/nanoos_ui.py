@@ -690,13 +690,13 @@ class SmoothScrollArea(QScrollArea):
         self.animation.setTimerType(
             Qt.TimerType.PreciseTimer
         )
-        self.animation.setInterval(4)
+        self.animation.setInterval(7)
 
         self.clock = QElapsedTimer()
 
         self.scroll_start = 0
         self.scroll_target = 0
-        self.scroll_duration = 75
+        self.scroll_duration = 180
         self.animation.timeout.connect(
             self.animate_scroll
         )
@@ -706,13 +706,14 @@ class SmoothScrollArea(QScrollArea):
         pixel = event.pixelDelta().y()
         angle = event.angleDelta().y()
 
-        # Trackpad stays controlled; mouse wheel gets a bigger boost.
+        # One mouse-wheel notch (angleDelta 120) = 120 px; trackpads 1:1.
+        # Same feel as Game Mode (nanoos_smooth_scroll).
         if pixel:
             delta = pixel
-            multiplier = 2.0
+            multiplier = 1.0
         else:
             delta = angle
-            multiplier = 4.6
+            multiplier = 1.0
 
         if delta == 0:
             event.ignore()

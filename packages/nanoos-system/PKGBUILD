@@ -1,6 +1,6 @@
 # Maintainer: NanoOS Project <https://nanoosproject.org>
 pkgname=nanoos-system
-pkgver=1.1.8
+pkgver=1.1.9
 pkgrel=1
 pkgdesc='NanoOS system updates: release identity and logo, dual-boot clock, fast mirrors, pacman tuning, preconfigured zsh, monitor-sized GRUB menu'
 arch=('any')

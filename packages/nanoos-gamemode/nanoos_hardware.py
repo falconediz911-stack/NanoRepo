@@ -15,6 +15,20 @@ PLATFORM_PROFILE = Path("/sys/firmware/acpi/platform_profile")
 PLATFORM_PROFILES = Path("/sys/firmware/acpi/platform_profile_choices")
 
 
+
+_EPP_NAMES = {0: "performance", 128: "balance_performance",
+              192: "balance_power", 255: "power"}
+
+
+def _epp_name(value):
+    """Kernel 7.x prints the raw EPP number after a numeric write."""
+    value = (value or "").strip()
+    if not value.isdigit():
+        return value
+    number = int(value)
+    nearest = min(_EPP_NAMES, key=lambda known: abs(known - number))
+    return _EPP_NAMES[nearest] if nearest == number else f"{_EPP_NAMES[nearest]} ({number})"
+
 def read_text(path):
     try:
         return path.read_text(encoding="utf-8").strip()
@@ -148,9 +162,9 @@ def cpu_policies():
                     if available_governors
                     else []
                 ),
-                "epp": read_text(
+                "epp": _epp_name(read_text(
                     policy / "energy_performance_preference"
-                ),
+                )),
                 "available_epp": (
                     epp_choices.split()
                     if epp_choices

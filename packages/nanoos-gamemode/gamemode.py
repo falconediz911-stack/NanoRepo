@@ -40,6 +40,24 @@ from PySide6.QtWidgets import QLineEdit
 from PySide6.QtWidgets import QAbstractItemView
 from PySide6.QtCore import QSize
 
+
+# NANOOS_EPP_NAMES: amd-pstate/intel_pstate print the raw EPP number (0-255)
+# instead of a name once a numeric value was written (kernel 7.x). Map it back
+# to the standard names so the UI never shows a bare "0".
+_EPP_NAMES = {0: "performance", 128: "balance_performance",
+              192: "balance_power", 255: "power"}
+
+
+def epp_name(value):
+    value = (value or "").strip()
+    if not value.isdigit():
+        return value
+    number = int(value)
+    if number in _EPP_NAMES:
+        return _EPP_NAMES[number]
+    nearest = min(_EPP_NAMES, key=lambda known: abs(known - number))
+    return f"{_EPP_NAMES[nearest]} ({number})"
+
 class NanoOSLatencyHistoryPlot(QWidget):
     """NANOOS_LATENCY_HISTORY_NANO_SMOOTHNESS_V1_1."""
 
@@ -6311,7 +6329,7 @@ class NanoOSGameMode(QMainWindow):
                 return fallback
 
         governor = read_policy("scaling_governor")
-        epp = read_policy("energy_performance_preference")
+        epp = epp_name(read_policy("energy_performance_preference"))
         frequency = read_policy("scaling_cur_freq")
 
         if frequency.isdigit():
@@ -7334,6 +7352,8 @@ class NanoOSGameMode(QMainWindow):
                 ("platform", platform_profile_path, platform_row, platform_combo, platform_apply),
             ):
                 current = read_text(path, "")
+                if key == "epp":
+                    current = epp_name(current)
                 supported = bool(current) and combo.count() > 0
                 show_control(row, combo, button, supported)
                 if not supported:
@@ -9631,6 +9651,10 @@ def main():
     # Use a consistent Qt style so native desktop focus/selection
     # painting does not create square highlight artifacts.
     app.setStyle("Fusion")
+
+    # Smooth wheel scrolling on every page (same feel as Welcome/Control Center).
+    import nanoos_smooth_scroll
+    nanoos_smooth_scroll.install(app)
 
     window = NanoOSGameMode()
     window.show()
