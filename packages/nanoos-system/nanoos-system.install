@@ -89,13 +89,14 @@ _nanoos_grub_display() {
   [ -f /boot/grub/themes/nanoos/theme.txt ] && /usr/bin/nanoos-grub-display || true
 }
 
-# 7. fastfetch: Display, Window Manager, Theme, Terminal Font, Local IP
-#    (only NanoOS's own configs; colours of the user's theme are kept).
+# 7. fastfetch: Display, Window Manager, Theme, Icons, Font, Cursor, Terminal
+#    Font, Locale, Local IP (only NanoOS's own configs; colours of the user's
+#    theme are kept).
 _nanoos_fastfetch() {
   local f
   for f in /etc/xdg/fastfetch/config.jsonc /etc/fastfetch/config.jsonc; do
     grep -q 'NanoOS' "$f" 2>/dev/null || continue
-    grep -q '"terminalfont"' "$f" && continue
+    grep -q '"locale"' "$f" && continue
     python3 /usr/share/nanoos-system/nanoos-fastfetch-modules.py "$f" 2>/dev/null || true
   done
 }
@@ -189,6 +190,12 @@ _nanoos_nvidia_sleep() {
   echo ":: NanoOS: NVIDIA sleep support enabled (fixes desktop crashes after resume)."
 }
 
+# 14. NanoOS logo (ribbon N): app logo, distro and app icons, fastfetch logo,
+#     boot splash and GRUB logo, in this system's own theme colours.
+_nanoos_branding() {
+  /usr/bin/nanoos-branding-refresh || true
+}
+
 _nanoos_update() {
   _nanoos_identity
   _nanoos_windows_clock
@@ -203,6 +210,7 @@ _nanoos_update() {
   _nanoos_cpu_boost_unit
   _nanoos_sddm_compositor
   _nanoos_nvidia_sleep
+  _nanoos_branding
 }
 
 post_install() { _nanoos_update; }

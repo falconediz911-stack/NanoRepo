@@ -13,7 +13,7 @@
   "display": {
     "separator": "  ",
     "color": {
-      "keys": "96",
+      "keys": "95",
       "title": "97",
       "output": "37"
     },
@@ -64,12 +64,28 @@
       "key": "Theme"
     },
     {
+      "type": "icons",
+      "key": "Icons"
+    },
+    {
+      "type": "font",
+      "key": "Font"
+    },
+    {
+      "type": "cursor",
+      "key": "Cursor"
+    },
+    {
       "type": "terminal",
       "key": "Terminal"
     },
     {
       "type": "terminalfont",
       "key": "Terminal Font"
+    },
+    {
+      "type": "locale",
+      "key": "Locale"
     },
     {
       "type": "cpu",

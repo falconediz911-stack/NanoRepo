@@ -10,6 +10,10 @@ game in `reaper SteamLaunch AppId=<id>`), it:
   3. turns CPU boost and GPU performance on through the NanoOS helper
      (no password for the logged-in user), and restores them afterwards.
 
+Where nanoos-power runs (NanoOS Handheld) it owns the CPU governor, EPP,
+boost and platform profile: the watcher then holds nanoos-power's
+Performance profile while a game runs instead of writing CPU settings.
+
 Turn it off in NanoOS Game Mode → Per-Game ("Automatic game profiles").
 """
 import os
@@ -124,6 +128,7 @@ class Watcher:
         self.active = {}          # appid -> {"pid", "name", "gamemoded"}
         self.restore = None       # settings to put back after the last game
         self.ini_before = None
+        self.power_hold = None    # nanoos-power hold cookie
 
     def start_game(self, appid, pid):
         name = steam_game_name(appid)
@@ -144,14 +149,28 @@ class Watcher:
             except OSError:
                 self.ini_before = None
             self.restore = {"boost": read_boost(), "x3d": read_x3d()}
+        power_managed = core.nanoos_power.available()
+        if power_managed:
+            self.restore["boost"] = None  # nanoos-power sets boost per profile
         try:
             core.GAMEMODE_CONFIG.parent.mkdir(parents=True, exist_ok=True)
-            core.GAMEMODE_CONFIG.write_text(core.render_gamemode_ini(state, profile), encoding="utf-8")
+            core.GAMEMODE_CONFIG.write_text(
+                core.render_gamemode_ini(state, profile, power_managed=power_managed),
+                encoding="utf-8")
         except OSError as exc:
             log(f"gamemode.ini: {exc}")
 
+        if (power_managed and self.power_hold is None
+                and core.POWER_PROFILE[profile] == "performance"):
+            # Governor, EPP, boost, platform profile and TDP come from
+            # nanoos-power's Performance profile until the last game ends.
+            self.power_hold, error = core.nanoos_power.hold_performance(f"{name} ({profile} profile)")
+            log(f"NanoOS Power: Performance held for {name}" if self.power_hold is not None
+                else f"NanoOS Power hold failed: {error}")
+
         operations = []
-        if state.get("cpu_boost", True) and profile != "Balanced" and read_boost() == "0":
+        if (not power_managed and state.get("cpu_boost", True) and profile != "Balanced"
+                and read_boost() == "0"):
             operations.append("boost=1")
         if state.get("gpu_performance", True) and profile != "Balanced":
             operations.append("gpu=on")
@@ -187,6 +206,10 @@ class Watcher:
         if restore.get("x3d") and restore["x3d"] != read_x3d():
             operations.append(f"x3d={restore['x3d']}")
         helper(*operations)
+        if self.power_hold is not None:
+            core.nanoos_power.release(self.power_hold)
+            self.power_hold = None
+            log("NanoOS Power: hold released")
         if self.ini_before is not None:
             # Put back the configuration of the profile chosen in the app.
             try:

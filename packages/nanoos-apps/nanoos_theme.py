@@ -2,8 +2,9 @@
 """NanoOS theme engine.
 
 Every NanoOS file (apps, GRUB theme, boot splash script, Kitty, fastfetch,
-window decorations) is authored in the Glacier palette. `recolor_text()`
-rewrites a file's colours into another theme:
+window decorations) is authored in the Glacier palette (SOURCE). Obsidian is
+the default NanoOS look (DEFAULT). `recolor_text()` rewrites a file's colours
+into another theme:
 
   - accent colours (glacier cyan family)   -> the theme's accent
   - navy backgrounds, borders, muted text  -> the theme's background tint
@@ -28,9 +29,25 @@ THEMES = {
     "Aurora":   ("#08140f", "#e1f1e9", "#6fd4a3"),
     "Ocean":    ("#06151e", "#ddf0f8", "#4fb8e6"),
     "Ember":    ("#170f0d", "#f6e8de", "#f0905f"),
-    "Obsidian": ("#09090b", "#e9e9ec", "#8fa8ff"),
+    "Obsidian": ("#0d0b14", "#ece8f6", "#9673ff"),
 }
-DEFAULT = "Glacier"
+# The palette NanoOS files are drawn in, and the theme NanoOS uses by default.
+SOURCE = "Glacier"
+DEFAULT = "Obsidian"
+
+# The NanoOS logo's four shades (dark edge -> light core), as drawn in the
+# Glacier source files. Obsidian maps them exactly to the logo's own purples.
+LOGO_SOURCE = ("#1d5a80", "#2f8fb5", "#66c7e8", "#b6e7f8")
+# The NanoOS ribbon logo (folded "N"): left band fold/end, middle band
+# top/bottom, right band end/fold, and the shadow the middle band casts.
+RIBBON_SOURCE = ("#38a3b6", "#7fc2ec", "#65a7e5", "#4da2e3", "#47b3e1", "#33a8bf", "#051b23")
+EXACT = {
+    "Obsidian": {
+        **dict(zip(LOGO_SOURCE, ("#4c2da0", "#6e46dc", "#9673ff", "#c8afff"))),
+        **dict(zip(RIBBON_SOURCE, ("#3c22cc", "#a46cff", "#a24efc", "#8a33fd",
+                                   "#6a2cfc", "#3a1ad8", "#0a0028"))),
+    },
+}
 
 
 def theme_name(value):
@@ -47,7 +64,7 @@ def _hls(hex_color):
     return colorsys.rgb_to_hls(r, g, b)
 
 
-_G_BG, _G_FG, _G_ACCENT = (_hls(c) for c in THEMES[DEFAULT])
+_G_BG, _G_FG, _G_ACCENT = (_hls(c) for c in THEMES[SOURCE])
 
 
 def _clamp(value):
@@ -66,8 +83,11 @@ class Recolorer:
         self.name = theme_name(name)
         bg, fg, accent = THEMES[self.name]
         self.bg, self.fg, self.accent = _hls(bg), _hls(fg), _hls(accent)
-        self.identity = self.name == DEFAULT
+        self.identity = self.name == SOURCE
         self._cache = {}
+        for source, target in EXACT.get(self.name, {}).items():
+            key = tuple(int(source[i:i + 2], 16) for i in (1, 3, 5))
+            self._cache[key] = tuple(int(target[i:i + 2], 16) for i in (1, 3, 5))
 
     def rgb(self, r, g, b):
         """Recolour one sRGB colour (0-255 ints). Returns (r, g, b)."""
@@ -156,9 +176,60 @@ def recolor_file(path, name, skip_line=None):
     return True
 
 
+# Files the live ISO shows in the default theme. The ISO build keeps a pristine
+# (SOURCE palette) copy of each under PRISTINE; the installer copies those to
+# the installed system before recolouring them to the user's theme.
+PRISTINE = "/usr/share/nanoos/theme-sources"
+LIVE_THEMED_FILES = (
+    "usr/local/bin/nanoos-installer-gui.py",
+    "usr/local/lib/nanoos_ui.py",
+    "usr/local/bin/nanoos-welcome.py",
+    "usr/local/bin/nanoos-control-center",
+    "usr/share/fastfetch/logos/N.txt",
+    "etc/fastfetch/config.jsonc",
+    "etc/xdg/fastfetch/config.jsonc",
+    "usr/share/nanoos/kitty/kitty.conf",
+    "usr/share/icons/hicolor/scalable/apps/nanoos.svg",
+)
+
+
+def theme_live_system(root="/", name=DEFAULT):
+    """ISO build: save pristine copies, then recolour the live files to `name`."""
+    import os
+    import shutil
+
+    changed = []
+    files = list(LIVE_THEMED_FILES)
+    aurorae = os.path.join(root, "usr/share/aurorae/themes/NanoOS")
+    if os.path.isdir(aurorae):
+        files += [os.path.relpath(os.path.join(aurorae, f), root)
+                  for f in sorted(os.listdir(aurorae)) if f.endswith(".svg")]
+    for relative in files:
+        path = os.path.join(root, relative)
+        if not os.path.isfile(path):
+            continue
+        pristine = os.path.join(root, PRISTINE.lstrip("/"), relative)
+        if not os.path.exists(pristine):
+            os.makedirs(os.path.dirname(pristine), exist_ok=True)
+            shutil.copy2(path, pristine)
+        with open(pristine, encoding="utf-8") as handle:
+            source = handle.read()
+        skip = (lambda line: line.lstrip().startswith("color")) if relative.endswith("kitty.conf") else None
+        themed = recolor_text(source, name, skip)
+        with open(path, "w", encoding="utf-8") as handle:
+            handle.write(themed)
+        changed.append(relative)
+    return changed
+
+
 if __name__ == "__main__":
     import sys
-    target = theme_name(sys.argv[1] if len(sys.argv) > 1 else "Obsidian")
+    if len(sys.argv) > 1 and sys.argv[1] == "--live":
+        # nanoos_theme.py --live [ROOT]  (run by customize_airootfs.sh)
+        done = theme_live_system(sys.argv[2] if len(sys.argv) > 2 else "/")
+        print(f"NanoOS {DEFAULT} theme applied to {len(done)} live files.")
+        sys.exit(0)
+    target = theme_name(sys.argv[1] if len(sys.argv) > 1 else DEFAULT)
     for sample in ("#66c7e8", "#9be3f7", "#2f8fb5", "#10293a", "#0b1118",
                    "#101b26", "#2c4256", "#7f93a7", "#e6eef6", "#65d58f",
                    "#ef6f7a", "#f2c66d", "#ffffff"):

@@ -1,6 +1,6 @@
 """Publish packages from out-packages/ into a signed NanoOS repo (merged with GitHub's DB).
 
-    python3 publish-apps.py [--repo nanoos|nanoinstall|nanoos-gaming] [--publish]
+    python3 publish-apps.py [--repo nanoos|nanoinstall|nanoos-gaming|nanoos-handheld] [--publish]
     python3 publish-apps.py --repo nanoos --remove PKGNAME [--publish]
 """
 import sys
@@ -16,9 +16,17 @@ elif name == "nanoos-gaming":
 elif name == "nanoinstall":
     spec = {"tag": "repo-nanoinstall",
             "title": "NanoOS repository: nanoinstall (NanoOS tools and apps)"}
+elif name == "nanoos-handheld":
+    spec = {"tag": "repo-nanoos-handheld",
+            "title": "NanoOS repository: nanoos-handheld (handheld kernel, hhd, Gaming Mode, nanoos-power)"}
 else:
     raise SystemExit("unknown repo " + name)
-spec["sources"] = [Path.home() / "NanoOS-Basic/NanoRepo/out-packages"]
+if name == "nanoos-handheld":
+    # The same files the NanoOS Handheld ISO ships, so ISO and repo agree.
+    airootfs = Path.home() / "NanoOS-Handheld/nanoos-handheld/airootfs/usr/local"
+    spec["sources"] = [airootfs / "nanoos-handheld-packages", airootfs / "nanoos-handheld-kernel"]
+else:
+    spec["sources"] = [Path.home() / "NanoOS-Basic/NanoRepo/out-packages"]
 nanorepo.OUT = Path.home() / "NanoOS-Basic/NanoRepo/out-repo"
 nanorepo.require_signing_key(nanorepo.SIGNING_KEY)
 

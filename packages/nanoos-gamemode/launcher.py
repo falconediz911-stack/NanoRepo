@@ -1,7 +1,7 @@
 """Start a NanoOS app as its own process with the user's NanoOS theme.
 
-Installed by the nanoos-gamemode package. The apps are written in the default
-Glacier colours; other themes are applied by recolouring a per-user cached
+Installed by the nanoos-gamemode package. The apps are written in the Glacier
+source colours; every other theme (Obsidian, the default, included) are applied by recolouring a per-user cached
 copy at start-up, so package updates never undo the chosen theme.
 """
 import ctypes
@@ -26,7 +26,9 @@ def _theme():
     try:
         return Path("/etc/nanoos/theme").read_text(encoding="utf-8").strip()
     except OSError:
-        return ""
+        # Installed before the theme file existed: those systems have the
+        # Glacier look, so keep it (the default changed to Obsidian later).
+        return "Glacier"
 
 
 def _themed_dir():
@@ -34,7 +36,9 @@ def _themed_dir():
     import nanoos_theme
 
     theme = nanoos_theme.theme_name(_theme())
-    if theme == nanoos_theme.DEFAULT:
+    # Files are drawn in the source palette (Glacier); older engines had no
+    # SOURCE and used DEFAULT for it.
+    if theme == getattr(nanoos_theme, "SOURCE", nanoos_theme.DEFAULT):
         return APP_DIR
     stamp = hashlib.sha256()
     for path in [APP_DIR / name for name in THEMED_FILES] + [Path(nanoos_theme.__file__)]:

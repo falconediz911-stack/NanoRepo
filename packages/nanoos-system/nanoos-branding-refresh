@@ -1,0 +1,90 @@
+#!/usr/bin/env python3
+"""NanoOS branding refresh: put the current NanoOS logo, in this system's
+theme colours, everywhere the installer placed a logo. Colours of the theme
+itself are never changed.
+
+Run as root by nanoos-system on install/upgrade, or by hand:
+    sudo nanoos-branding-refresh [--theme NAME]
+
+Theme: /etc/nanoos/theme (installs from before the theme file default to
+Glacier, the NanoOS look they were installed with).
+"""
+import os
+import shutil
+import sys
+from pathlib import Path
+
+# NANOOS_BRANDING_ROOT: tests only (a fake system root); normally "/".
+ROOT = Path(os.environ.get("NANOOS_BRANDING_ROOT", "/"))
+P = lambda path: ROOT / path.lstrip("/")
+ASSETS = P("/usr/share/nanoos-system/branding")
+THEME_FILE = P("/etc/nanoos/theme")
+FALLBACK = "Glacier"
+# Icons in /usr/local/share take precedence over the packaged /usr/share ones,
+# so no package-owned file is modified.
+ICON_ROOT = P("/usr/local/share/icons/hicolor")
+
+
+def current_theme(argv):
+    if "--theme" in argv:
+        wanted = argv[argv.index("--theme") + 1]
+    else:
+        try:
+            wanted = THEME_FILE.read_text(encoding="utf-8").strip()
+        except OSError:
+            wanted = ""
+    themes = {p.name.casefold(): p.name for p in ASSETS.iterdir() if p.is_dir()}
+    return themes.get(wanted.casefold(), FALLBACK)
+
+
+def install(source, target, mode=0o644):
+    target.parent.mkdir(parents=True, exist_ok=True)
+    if target.is_file() and target.read_bytes() == source.read_bytes():
+        return False
+    tmp = target.with_name(target.name + ".nanoos-new")
+    shutil.copyfile(source, tmp)
+    os.chmod(tmp, mode)
+    os.replace(tmp, target)
+    return True
+
+
+def main(argv):
+    if not ASSETS.is_dir():
+        return 0
+    theme = current_theme(argv)
+    src = ASSETS / theme
+    changed = []
+
+    # In-app logo (NanoOS Welcome, Control Center, Game Mode), SDDM, About.
+    for f in sorted((src / "branding").iterdir()):
+        if install(f, P("/usr/share/nanoos/branding") / f.name):
+            changed.append("app logo")
+
+    # Distro logo (LOGO=nanoos) and NanoOS app icons.
+    for f in sorted((src / "icons").rglob("*")):
+        if f.is_file():
+            relative = f.relative_to(src / "icons")
+            if install(f, ICON_ROOT / relative.parent / "apps" / relative.name):
+                changed.append("icons")
+
+    # fastfetch logo (the NanoOS configs point at it; the user's own are kept).
+    if install(src / "fastfetch-N.txt", P("/usr/share/fastfetch/logos/N.txt")):
+        changed.append("fastfetch logo")
+
+    # Boot splash logo (shown after the next initramfs rebuild) and GRUB menu.
+    plymouth = P("/usr/share/plymouth/themes/nanoos-glacier")
+    if plymouth.is_dir() and install(src / "plymouth-logo.png", plymouth / "nanoos-logo.png"):
+        changed.append("boot splash logo")
+    grub = P("/boot/grub/themes/nanoos")
+    if grub.is_dir() and install(src / "grub-background.png", grub / "background.png"):
+        changed.append("GRUB logo")
+
+    if "icons" in changed and shutil.which("gtk-update-icon-cache") and str(ROOT) == "/":
+        os.system("gtk-update-icon-cache -q -f -t /usr/local/share/icons/hicolor >/dev/null 2>&1")
+    if changed:
+        print(f":: NanoOS: new NanoOS logo ({theme} colours): " + ", ".join(dict.fromkeys(changed)) + ".")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

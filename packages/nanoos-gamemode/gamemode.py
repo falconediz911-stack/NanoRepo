@@ -431,6 +431,7 @@ GAMEMODE_BACKUP = GAMEMODE_CONFIG_DIR / "gamemode.ini.nanoos-backup"
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import nanoos_gamemode_core as gamemode_core  # noqa: E402
 from nanoos_gamemode_core import PROFILE_DATA  # noqa: E402
+from nanoos_gamemode_core import nanoos_power  # noqa: E402
 
 DEFAULT_STATE = {
     "gamemode": False,
@@ -7320,6 +7321,7 @@ class NanoOSGameMode(QMainWindow):
 
         def refresh_hardware():
             boost = read_cpu_boost()
+            power_managed = nanoos_power.available()
 
             # ---- CPU boost
             if boost is None:
@@ -7366,11 +7368,20 @@ class NanoOSGameMode(QMainWindow):
                 set_tile(key, current.replace("_", " ").title(),
                          "hot" if hot else "idle")
                 # Only one choice means there is nothing to change.
-                combo.setEnabled(combo.count() > 1)
-                button.setEnabled(combo.count() > 1)
+                # With nanoos-power, governor and EPP follow its profile
+                # (the platform profile picks a nanoos-power profile).
+                editable = combo.count() > 1 and not (
+                    power_managed and key in ("governor", "epp")
+                )
+                combo.setEnabled(editable)
+                button.setEnabled(editable)
 
             if status_label.property("tone") not in ("good", "bad"):
                 status_label.setText(
+                    "Live values from the kernel. NanoOS Power manages CPU "
+                    "and platform power on this device: choose a profile with "
+                    "NanoOS Performance Mode or Platform Profile."
+                    if power_managed else
                     "Live values from the kernel. Changes apply immediately "
                     "and use your administrator session."
                 )
@@ -7479,17 +7490,32 @@ class NanoOSGameMode(QMainWindow):
             config = profiles[mode]
             failures = []
             applied = []
+            power_managed = nanoos_power.available()
+
+            if power_managed:
+                # nanoos-power owns boost, governor, EPP, platform
+                # profile and TDP: hand the whole preset to it.
+                power_profile = (
+                    gamemode_core.PERFORMANCE_MODE_POWER_PROFILE[mode]
+                )
+                ok, message = nanoos_power.set_profile(power_profile)
+
+                if ok:
+                    applied.append(f"NanoOS Power {power_profile}")
+                else:
+                    failures.append(message)
 
             # ---------------- CPU Boost ----------------
-            ok, message = set_cpu_boost(config["boost"])
+            if not power_managed:
+                ok, message = set_cpu_boost(config["boost"])
 
-            if ok:
-                applied.append(
-                    "Boost ON" if config["boost"] else "Boost OFF"
-                )
-            else:
-                if find_cpu_boost_control() is not None:
-                    failures.append(message)
+                if ok:
+                    applied.append(
+                        "Boost ON" if config["boost"] else "Boost OFF"
+                    )
+                else:
+                    if find_cpu_boost_control() is not None:
+                        failures.append(message)
 
             # ---------------- Governor ----------------
             governor_value = first_supported(
@@ -7497,7 +7523,11 @@ class NanoOSGameMode(QMainWindow):
                 config["governor"],
             )
 
-            if governor_value is not None and governor_path.exists():
+            if (
+                governor_value is not None
+                and governor_path.exists()
+                and not power_managed
+            ):
                 ok, message = runtime_write(
                     governor_path,
                     governor_value,
@@ -7517,7 +7547,11 @@ class NanoOSGameMode(QMainWindow):
                 config["epp"],
             )
 
-            if epp_value is not None and epp_path.exists():
+            if (
+                epp_value is not None
+                and epp_path.exists()
+                and not power_managed
+            ):
                 ok, message = runtime_write(
                     epp_path,
                     epp_value,
@@ -7540,6 +7574,7 @@ class NanoOSGameMode(QMainWindow):
             if (
                 platform_value is not None
                 and platform_profile_path.exists()
+                and not power_managed
             ):
                 ok, message = runtime_write(
                     platform_profile_path,
@@ -7570,7 +7605,9 @@ class NanoOSGameMode(QMainWindow):
                     failures.append(message)
 
             self.state["nanoos_performance_mode"] = mode
-            self.state["cpu_boost"] = config["boost"]
+            self.state["cpu_boost"] = (
+                bool(read_cpu_boost()) if power_managed else config["boost"]
+            )
             self.state["gpu_performance"] = config["gpu"]
 
             save_state(self.state)
@@ -7628,8 +7665,19 @@ class NanoOSGameMode(QMainWindow):
         # ----------------------------------------------------
         # Governor / Gaming action
         # ----------------------------------------------------
+        def power_managed_message():
+            return (
+                "NanoOS Power manages this setting on this device. Choose "
+                "a profile with NanoOS Performance Mode instead."
+            )
+
         def apply_governor():
             selected = governor_combo.currentText()
+
+            if nanoos_power.available():
+                set_status(power_managed_message(), error=True)
+                refresh_hardware()
+                return
 
             # NanoOS Gaming is a coordinated runtime preset.
 
@@ -7655,6 +7703,11 @@ class NanoOSGameMode(QMainWindow):
         def apply_epp():
             selected = epp_combo.currentText()
 
+            if nanoos_power.available():
+                set_status(power_managed_message(), error=True)
+                refresh_hardware()
+                return
+
             ok, message = runtime_write(
                 epp_path,
                 selected,
@@ -7676,6 +7729,27 @@ class NanoOSGameMode(QMainWindow):
         # ----------------------------------------------------
         def apply_platform():
             selected = platform_combo.currentText()
+
+            if nanoos_power.available():
+                power_profile = gamemode_core.PLATFORM_POWER_PROFILE.get(
+                    selected
+                )
+
+                if power_profile is None:
+                    set_status(
+                        f"NanoOS Power has no profile for '{selected}'.",
+                        error=True,
+                    )
+                    return
+
+                ok, message = nanoos_power.set_profile(power_profile)
+
+                if ok:
+                    set_status(f"NanoOS Power profile set to {power_profile}.")
+                    refresh_hardware()
+                else:
+                    set_status(message, error=True)
+                return
 
             ok, message = runtime_write(
                 platform_profile_path,
@@ -8131,6 +8205,20 @@ class NanoOSGameMode(QMainWindow):
             else:
                 self.state["gpu_performance"] = desired_gpu
 
+        # ----------------------------------------------------
+        # nanoos-power (NanoOS Handheld) owns boost, governor, EPP,
+        # platform profile and TDP: choose its matching profile.
+        # ----------------------------------------------------
+        if nanoos_power.available():
+            success, error = nanoos_power.set_profile(
+                gamemode_core.POWER_PROFILE[name]
+            )
+
+            if not success:
+                errors.append(error)
+
+            return errors
+
         policy = Path(
             "/sys/devices/system/cpu/cpufreq/policy0"
         )
@@ -8439,12 +8527,36 @@ class NanoOSGameMode(QMainWindow):
 
         self.request_process = process
         process.start()
+        self._hold_power_profile()
         QTimer.singleShot(800, self.refresh_status)
+
+    def _hold_power_profile(self):
+        """nanoos-power: hold Performance while GameMode is requested here
+        (not for the Balanced profile). The hold ends with this app."""
+        if getattr(self, "_nanoos_power_hold", None) is not None:
+            return
+        profile = self.state.get("profile")
+        if gamemode_core.POWER_PROFILE.get(profile) != "performance":
+            return
+        if not nanoos_power.available():
+            return
+        cookie, error = nanoos_power.hold_performance(
+            f"GameMode enabled in NanoOS Game Mode ({profile} profile)"
+        )
+        self._nanoos_power_hold = cookie
+        if cookie is None and error:
+            print(f"nanoos-gamemode: {error}", file=sys.stderr)
+
+    def _release_power_profile(self):
+        cookie = getattr(self, "_nanoos_power_hold", None)
+        self._nanoos_power_hold = None
+        nanoos_power.release(cookie)
 
     def disable_gamemode(self):
         self._nanoos_shutdown_pending = True
         self.state["gamemode"] = False
         save_state(self.state)
+        self._release_power_profile()
 
         process = self.request_process
         self.request_process = None
@@ -8512,6 +8624,7 @@ class NanoOSGameMode(QMainWindow):
 
         self.state["gamemode"] = False
         save_state(self.state)
+        self._release_power_profile()
 
         blocked = self.master_toggle.blockSignals(True)
         try:
@@ -8530,6 +8643,15 @@ class NanoOSGameMode(QMainWindow):
 
     def refresh_status(self):
         active, detail = gamemode_status()
+
+        # The GameMode request ended by itself: end the power hold too.
+        if getattr(self, "_nanoos_power_hold", None) is not None:
+            request = self.request_process
+            if (
+                request is None
+                or request.state() == QProcess.ProcessState.NotRunning
+            ):
+                self._release_power_profile()
 
         # During shutdown, don't let a stale backend result re-check the toggle.
         if getattr(self, "_nanoos_shutdown_pending", False):

@@ -14,6 +14,27 @@ CPUFREQ = Path("/sys/devices/system/cpu/cpufreq")
 PLATFORM_PROFILE = Path("/sys/firmware/acpi/platform_profile")
 PLATFORM_PROFILES = Path("/sys/firmware/acpi/platform_profile_choices")
 
+# nanoos-power (NanoOS Handheld) owns governor, EPP and platform profile
+# where it runs; the client lives in nanoos_gamemode_core.
+for _directory in (os.path.dirname(os.path.realpath(__file__)), "/usr/lib/nanoos-gamemode"):
+    if _directory not in sys.path:
+        sys.path.append(_directory)
+try:
+    import nanoos_gamemode_core as _core
+except ImportError:
+    _core = None
+
+
+def nanoos_power_running():
+    return _core is not None and _core.nanoos_power.available()
+
+
+POWER_MANAGED_ERROR = (
+    "NanoOS Power manages the CPU governor and power hint on this device. "
+    "Choose a power profile instead (platform-profile power-saver, "
+    "balanced or performance)."
+)
+
 
 
 _EPP_NAMES = {0: "performance", 128: "balance_performance",
@@ -827,6 +848,7 @@ def platform_profile():
             pass
 
     return {
+        "nanoos_power": nanoos_power_running(),
         "sysfs_supported": sysfs_supported,
         "sysfs_path": str(PLATFORM_PROFILE)
         if sysfs_supported
@@ -934,6 +956,9 @@ def set_boost(enabled):
 
 
 def set_governor(governor):
+    if nanoos_power_running():
+        return False, POWER_MANAGED_ERROR
+
     policies = cpu_policies()
 
     if not policies:
@@ -959,6 +984,9 @@ def set_governor(governor):
 
 
 def set_epp(value):
+    if nanoos_power_running():
+        return False, POWER_MANAGED_ERROR
+
     policies = cpu_policies()
 
     if not policies:
@@ -991,6 +1019,18 @@ def set_epp(value):
 
 
 def set_platform_profile(profile):
+    if nanoos_power_running():
+        # Accepts nanoos-power's own profile names and firmware choices.
+        power_profile = _core.PLATFORM_POWER_PROFILE.get(profile)
+
+        if power_profile is None:
+            return False, (
+                f"NanoOS Power has no profile for '{profile}' "
+                "(use power-saver, balanced or performance)."
+            )
+
+        return _core.nanoos_power.set_profile(power_profile)
+
     if PLATFORM_PROFILE.exists():
         choices = read_text(
             PLATFORM_PROFILES
