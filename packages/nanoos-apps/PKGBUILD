@@ -1,6 +1,6 @@
 # Maintainer: NanoOS Project <https://nanoosproject.org>
 pkgname=nanoos-apps
-pkgver=3.1.0
+pkgver=3.1.1
 pkgrel=1
 pkgdesc='NanoOS Welcome and NanoOS Control Center'
 arch=('any')
@@ -16,7 +16,7 @@ source=(
   nanoos-welcome.svg nanoos-control-center.svg
 )
 sha256sums=('bf4335919b4b6d0abdb2ffb7f24fb06e5e75ac2164f3d5e4ddee0ff9d691b08a'
-            'c726313c14b74c0d8fcd67050664a5e8d97aa70cf969c45018c9179fc853daa1'
+            '11ebaae3982438bd68d833c204ea600945c029659affac3e64612c6bc68d802f'
             'f90948447b5a5fd213f1bdc410f8a3090f47f696d0aea0154a01f94644de44ef'
             '7a1b74965654a45c70660ba2fabccc682f9170a39e3b2d83bc936096f3ec4a5e'
             '2481618c3464dc56959e336f82896281404ede6db11908b76e59fd8d146daabf'

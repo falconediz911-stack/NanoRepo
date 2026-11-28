@@ -1,0 +1,32 @@
+#!/usr/bin/bash
+# NanoOS: with the proprietary NVIDIA driver installed, keep the open-source
+# NVIDIA drivers (nouveau, nova) and their GSP firmware out of the boot
+# image. They are blacklisted at runtime anyway (nvidia-utils), but the kms
+# hook still adds them: ~105 MB of firmware in two versions that the boot
+# loader reads and the kernel unpacks on every boot. Place after 'kms'.
+# The proprietary driver's own firmware (firmware/nvidia/<version>/) stays.
+
+build() {
+    local path
+    modinfo -k "$KERNELVERSION" nvidia &>/dev/null || return 0
+    # Modules are only queued here (_modpaths) and copied after all hooks.
+    # shellcheck disable=SC2154
+    for path in "${!_modpaths[@]}"; do
+        case "$path" in
+            */drivers/gpu/drm/nouveau/*|*/drivers/gpu/drm/nova/*|*/drivers/gpu/nova-core/*)
+                unset "_modpaths[$path]" ;;
+        esac
+    done
+    # linux-firmware's nouveau files: firmware/nvidia/<chip>/...; the
+    # proprietary driver's live in firmware/nvidia/<driver version>/.
+    find "$BUILDROOT/usr/lib/firmware/nvidia" -mindepth 1 -maxdepth 1 -type d \
+        ! -name '[0-9]*.[0-9]*' -exec rm -rf {} + 2>/dev/null
+    return 0
+}
+
+help() {
+    cat <<HELPEOF
+Removes nouveau/nova and their firmware from the image when the
+proprietary NVIDIA driver is installed. Place after 'kms'.
+HELPEOF
+}

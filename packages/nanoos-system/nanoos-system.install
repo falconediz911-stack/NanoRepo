@@ -117,6 +117,8 @@ _nanoos_grub_hook() {
 #    users still on the NanoOS default (Adwaita-dark).
 _nanoos_performance() {
   sysctl --load=/usr/lib/sysctl.d/90-nanoos-network.conf >/dev/null 2>&1 || true
+  sysctl --load=/usr/lib/sysctl.d/90-nanoos-io.conf >/dev/null 2>&1 || true
+  udevadm control --reload >/dev/null 2>&1 && udevadm trigger --subsystem-match=block --action=change >/dev/null 2>&1 || true
   local mark=/var/lib/nanoos/wait-online-disabled
   if [ ! -e "$mark" ]; then
     systemctl disable NetworkManager-wait-online.service >/dev/null 2>&1 || true
@@ -196,6 +198,25 @@ _nanoos_branding() {
   /usr/bin/nanoos-branding-refresh || true
 }
 
+# 15. Smaller boot image on NVIDIA systems: the nanoos-nvidia mkinitcpio hook
+#     (after kms) drops nouveau/nova and their ~105 MB of GSP firmware, which
+#     the proprietary driver never uses (245 -> ~130 MB, faster GRUB load and
+#     unpack). Added to HOOKS once; users who removed it are not overridden.
+_nanoos_initramfs_slim() {
+  local conf=/etc/mkinitcpio.conf mark=/var/lib/nanoos/initramfs-slim
+  [ -e "$mark" ] && return 0
+  mkdir -p /var/lib/nanoos && touch "$mark"
+  [ -f "$conf" ] || return 0
+  grep -q '^HOOKS=(.*nanoos-nvidia' "$conf" && return 0
+  grep -q '^HOOKS=(.* kms[ )]' "$conf" || return 0
+  sed -i 's/^\(HOOKS=(.* kms\)\([ )]\)/\1 nanoos-nvidia\2/' "$conf"
+  # Only NVIDIA systems change; rebuild their images now.
+  if modinfo nvidia >/dev/null 2>&1; then
+    echo "NanoOS: making the boot image smaller (removing unused nouveau firmware)..."
+    mkinitcpio -P >/dev/null 2>&1 || true
+  fi
+}
+
 _nanoos_update() {
   _nanoos_identity
   _nanoos_windows_clock
@@ -211,6 +232,7 @@ _nanoos_update() {
   _nanoos_sddm_compositor
   _nanoos_nvidia_sleep
   _nanoos_branding
+  _nanoos_initramfs_slim
 }
 
 post_install() { _nanoos_update; }

@@ -40,6 +40,20 @@ def _nanoos_edition():
 EDITION = _nanoos_edition()
 GAMING = EDITION != "NanoOS Basic"
 NANOOS_KERNEL = "NanoOS Gaming Kernel" if GAMING else "NanoOS Fluffy Kernel"
+
+
+def cpu_is_zen4_plus():
+    """AMD Zen 4 or newer (Ryzen 7000/9000): AuthenticAMD with AVX-512 BF16,
+    which Zen 3 and older lack (same test as the NanoOS installer)."""
+    try:
+        with open("/proc/cpuinfo", encoding="utf-8", errors="replace") as handle:
+            info = handle.read()
+    except OSError:
+        return False
+    for line in info.splitlines():
+        if line.startswith("flags"):
+            return "AuthenticAMD" in info and "avx512_bf16" in line.split()
+    return False
 VERSION = "2.0"
 
 
@@ -238,7 +252,23 @@ class WelcomeWindow(NanoShell):
         "The GRUB boot menu is updated after every kernel install.",
         )
 
-        kernels = [
+        kernels = []
+        if GAMING:
+            zen = cpu_is_zen4_plus()
+            kernels += [
+                ("NanoOS Gaming Kernel for Ryzen 7000/9000"
+                 + (" (recommended for this CPU)" if zen else ""),
+                 "NanoSched kernel built for AMD Zen 4 and Zen 5 (-march=znver4, "
+                 "tuned for Zen 5). Only for Ryzen 7000/9000 and newer.",
+                 ["linux-nanoos-gaming-zen"]),
+                (NANOOS_KERNEL,
+                 "NanoSched kernel for every x86-64 CPU (Intel and AMD).",
+                 ["linux-nanoos-gaming"]),
+            ]
+            if not zen:
+                # Never offer a kernel this CPU cannot boot.
+                kernels.pop(0)
+        kernels += [
             ("Linux", "Standard Arch Linux kernel.", ["linux"]),
             ("Linux LTS", "Long-term-support Linux kernel.", ["linux-lts"]),
             ("Linux Zen", "Kernel tuned toward desktop responsiveness.", ["linux-zen"]),

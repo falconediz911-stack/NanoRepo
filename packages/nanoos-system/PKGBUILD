@@ -1,6 +1,6 @@
 # Maintainer: NanoOS Project <https://nanoosproject.org>
 pkgname=nanoos-system
-pkgver=1.2.0
+pkgver=1.2.1
 pkgrel=1
 pkgdesc='NanoOS system updates: release identity and logo, dual-boot clock, fast mirrors, pacman tuning, preconfigured zsh, monitor-sized GRUB menu'
 arch=('any')
@@ -9,8 +9,12 @@ license=('GPL-3.0-or-later')
 depends=('python' 'grub' 'breeze-gtk' 'reflector' 'efibootmgr' 'util-linux' 'fastfetch'
          'zsh' 'zsh-autosuggestions' 'zsh-syntax-highlighting' 'zsh-completions')
 install=nanoos-system.install
-source=('nanoos-branding.tar' 'nanoos-branding-refresh' 'nanoos.zshrc' 'N-tty.txt' 'nanoos-tty.jsonc' '90-nanoos-network.conf' 'nanoos.svg' 'nanoos-16.png' 'nanoos-22.png' 'nanoos-24.png' 'nanoos-32.png' 'nanoos-48.png' 'nanoos-64.png' 'nanoos-128.png' 'nanoos-256.png' 'nanoos-512.png' '99-nanoos-grub.hook' 'nanoos-fastfetch-modules.py' 'nanoos-grub-display' 'nanoos-grub-display.service' 'nanoos-bold-20.pf2' 'nanoos-bold-27.pf2' 'nanoos-bold-40.pf2' 'nanoos-regular-16.pf2' 'nanoos-regular-20.pf2' 'nanoos-regular-21.pf2' 'nanoos-regular-27.pf2' 'nanoos-regular-28.pf2' 'nanoos-regular-32.pf2' 'nanoos-regular-37.pf2' 'nanoos-regular-40.pf2' 'nanoos-regular-56.pf2')
-sha256sums=('06d9e2ce2e6875e2956e4a734b93790974d74a806109709844ebad19ad05ab18'
+source=('nanoos-nvidia.initcpio' '60-nanoos-iosched.rules' '90-nanoos-shader-cache.conf' '90-nanoos-io.conf' 'nanoos-branding.tar' 'nanoos-branding-refresh' 'nanoos.zshrc' 'N-tty.txt' 'nanoos-tty.jsonc' '90-nanoos-network.conf' 'nanoos.svg' 'nanoos-16.png' 'nanoos-22.png' 'nanoos-24.png' 'nanoos-32.png' 'nanoos-48.png' 'nanoos-64.png' 'nanoos-128.png' 'nanoos-256.png' 'nanoos-512.png' '99-nanoos-grub.hook' 'nanoos-fastfetch-modules.py' 'nanoos-grub-display' 'nanoos-grub-display.service' 'nanoos-bold-20.pf2' 'nanoos-bold-27.pf2' 'nanoos-bold-40.pf2' 'nanoos-regular-16.pf2' 'nanoos-regular-20.pf2' 'nanoos-regular-21.pf2' 'nanoos-regular-27.pf2' 'nanoos-regular-28.pf2' 'nanoos-regular-32.pf2' 'nanoos-regular-37.pf2' 'nanoos-regular-40.pf2' 'nanoos-regular-56.pf2')
+sha256sums=('cae784101607761640f497d4306553e23f04cbe3e7b2ea3de8df0a533a70a7b6'
+            '74edb193ab60672c88738943e5df79cd57434c155250eaee42041e694cd7644d'
+            '7d75194956bbbdf4e5ed390317480aee39aa59ba07a19061a06b58ecf6aab75b'
+            '09dfe96846ce76713304b472247fae14e2842241c3c76cb12257e6528294c2a8'
+            '06d9e2ce2e6875e2956e4a734b93790974d74a806109709844ebad19ad05ab18'
             '5763d432378699c9a29e341b86dadd49c8ebdf34b4380c8cafef6d190c6f1e8a'
             'e761878ffc5c1e38c076f96ac67fd3ae0d50bdca12685403136c62ef3bf93bc8'
             '9c9602d3f49b9e144917303f4622bfeef4d4724f4c21da28437445d69c895411'
@@ -44,6 +48,13 @@ sha256sums=('06d9e2ce2e6875e2956e4a734b93790974d74a806109709844ebad19ad05ab18'
             '0c845f26d3a63d3fdcdeeb6a02103dde2460b2671e3d9d1bc2be89d824602678')
 
 package() {
+  # mkinitcpio hook: no nouveau/nova in NVIDIA boot images (see .install step 15).
+  install -Dm644 nanoos-nvidia.initcpio "$pkgdir/usr/lib/initcpio/install/nanoos-nvidia"
+  # Faster game/app loading: I/O scheduler per drive, bigger shader caches,
+  # longer-lived file metadata caches.
+  install -Dm644 60-nanoos-iosched.rules "$pkgdir/usr/lib/udev/rules.d/60-nanoos-iosched.rules"
+  install -Dm644 90-nanoos-shader-cache.conf "$pkgdir/usr/lib/environment.d/90-nanoos-shader-cache.conf"
+  install -Dm644 90-nanoos-io.conf "$pkgdir/usr/lib/sysctl.d/90-nanoos-io.conf"
   install -Dm644 nanoos.zshrc "$pkgdir/usr/share/nanoos-system/zshrc"
   # fastfetch on the Linux console (16 colours): logo + preset "nanoos-tty".
   install -Dm644 N-tty.txt "$pkgdir/usr/share/fastfetch/logos/N-tty.txt"
