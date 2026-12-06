@@ -176,7 +176,9 @@ def profile_for_game(state, key):
     if assigned in PROFILE_DATA:
         return assigned, False
     if state.get("auto_profiles", True):
-        return AUTO_PROFILE, True
+        # The default profile chosen in the app (Gaming unless changed).
+        default = state.get("profile")
+        return (default if default in PROFILE_DATA else AUTO_PROFILE), True
     return None, False
 
 

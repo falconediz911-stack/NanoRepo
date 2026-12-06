@@ -9,11 +9,6 @@ _nanoos_migrate() {
       rm -f "$f"
     fi
   done
-  if [ -d /usr/share/nanoos-gamemode ] && [ -f /usr/share/nanoos-gamemode/nanoos_hardware.py ] &&
-     ! pacman -Qqo /usr/share/nanoos-gamemode/nanoos_hardware.py >/dev/null 2>&1; then
-    ln -sf /usr/lib/nanoos-gamemode/nanoos_hardware.py /usr/share/nanoos-gamemode/nanoos_hardware.py.new &&
-      mv -f /usr/share/nanoos-gamemode/nanoos_hardware.py.new /usr/share/nanoos-gamemode/nanoos_hardware.py
-  fi
   command -v update-desktop-database >/dev/null && update-desktop-database -q /usr/share/applications || true
   command -v gtk-update-icon-cache >/dev/null && gtk-update-icon-cache -q -t -f /usr/share/icons/hicolor || true
 }

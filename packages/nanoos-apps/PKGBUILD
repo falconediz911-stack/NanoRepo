@@ -1,6 +1,6 @@
 # Maintainer: NanoOS Project <https://nanoosproject.org>
 pkgname=nanoos-apps
-pkgver=3.2.0
+pkgver=3.3.0
 pkgrel=1
 pkgdesc='NanoOS Welcome, NanoOS Control Center and NanoOS Kernel Manager'
 arch=('any')
@@ -15,11 +15,11 @@ source=(
   org.nanoos.Welcome.desktop org.nanoos.ControlCenter.desktop org.nanoos.KernelManager.desktop
   nanoos-welcome.svg nanoos-control-center.svg nanoos-kernel-manager.svg
 )
-sha256sums=('da3d35eb10bbdc3e0231b22a500dea6994b3c3a1610dd5854798f9c565fce34f'
-            'af2e7588e085420a304357208ed19ad0c7355bc2608a40189424a35f18e287d8'
-            'f09ec6484127fdb1e60877bc0008af45ec8ec2a22acf718a8f57551272b26156'
+sha256sums=('01b944d0138fcab659147cdd2b9c51a45dda0be7ef49a87dc9b94cdb6f71003d'
+            '0c050a773fbeec289fe4c4aab90ed9ddf00e41df0359160bab1f59a6cb0ce75f'
+            '05cb130c0030f26e35114b3b527e1377db09efa12147829a977b57d3bf7f2354'
             '0ba2303f9afabe60a604760eb345e6fb05c763127fc87e94f618be9f34d1ea12'
-            '7a1b74965654a45c70660ba2fabccc682f9170a39e3b2d83bc936096f3ec4a5e'
+            'd9bb8e2d6dfd380b8de0bb1836f7d5b19496e2a9848b1a979ca8eaef7bf708c0'
             '2481618c3464dc56959e336f82896281404ede6db11908b76e59fd8d146daabf'
             '3f94932f32a536859f4565743ce6d29948a494e752c24f27a4fd975253c3316c'
             '4740858f8177418c90125dc2832a1954f46dad3ce812c7896621a6bfcd7e52f5'

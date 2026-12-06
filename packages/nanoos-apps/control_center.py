@@ -382,15 +382,11 @@ class ControlCenter(NanoShell):
     BRAND_SUB = "CONTROL CENTER"
     EYEBROW = "NANOOS  /  CONTROL CENTER"
     FOOTER = "NANOOS CONTROL CENTER"
-    MENU = [
-        "Overview", "Performance", *(["Gaming"] if GAMING else []), "Kernels & Boot",
-        "Storage", "Snapshots", "Updates", "System",
-    ]
+    # Gaming lives in NanoOS Game Mode, kernels in NanoOS Kernel Manager.
+    MENU = ["Overview", "Performance", "Updates", "Storage", "Snapshots", "System"]
     NAV_ICONS = {
         "Overview": "utilities-system-monitor",
         "Performance": "preferences-system-performance",
-        "Gaming": "applications-games",
-        "Kernels & Boot": ["preferences-system-linux", "cpu"],
         "Storage": "drive-harddisk",
         "Snapshots": "document-save-all",
         "Updates": "system-software-update",
@@ -401,9 +397,7 @@ class ControlCenter(NanoShell):
 
     DESCRIPTIONS = {
         "Overview": "Your NanoOS system at a glance, live.",
-        "Kernels & Boot": "Installed kernels, their drivers, and what the boot menu starts by default.",
         "Performance": "Choose how eagerly the CPU boosts. Modes use AMD P-State EPP and are kept across reboots.",
-        "Gaming": "The NanoOS gaming toolkit and its status.",
         "Storage": "Disks, partitions and how full they are.",
         "Snapshots": "Roll back a bad update with filesystem snapshots (Btrfs + snapper).",
         "Updates": "Everything waiting to be updated, NanoOS first. Updates run with live output below.",
@@ -568,20 +562,16 @@ class ControlCenter(NanoShell):
     def render(self, report):
         self.report = report
         for builder in (
-            self.build_overview, self.build_performance,
-            *([self.build_gaming] if GAMING else []),
-            self.build_boot, self.build_storage, self.build_snapshots, self.build_updates,
-            self.build_system,
+            self.build_overview, self.build_performance, self.build_updates,
+            self.build_storage, self.build_snapshots, self.build_system,
         ):
             builder(report)
-        self.footer_label.setText(
-            f"NANOOS CONTROL CENTER  ·  {VERSION}\nUPDATED {time.strftime('%H:%M:%S')}"
-        )
+        self.footer_label.setText(f"NanoOS {VERSION}  ·  updated {time.strftime('%H:%M')}")
         self.apply_start_page()
         if self.keep_status:
             self.keep_status = False      # leave the task result visible
         elif not self.task_running():
-            self.status.setText(f"{self.current_page_name()}  ·  Ready")
+            self.status.setText("Ready")
         self.lock_if_busy()
 
     def apply_start_page(self):
@@ -665,6 +655,15 @@ class ControlCenter(NanoShell):
         layout.addWidget(updates_card)
         if r["boot"]["reboot_needed"]:
             layout.addWidget(self.restart_card())
+        others = [(title, about, program, icon) for title, about, program, icon in (
+            ("NanoOS Game Mode", "Per-game performance profiles.", GAMEMODE_APP, "nanoos-gamemode"),
+            ("NanoOS Kernel Manager", "Install and switch kernels.", KERNEL_MANAGER_APP, "nanoos-kernel-manager"),
+        ) if os.path.isfile(program)]
+        if others:
+            layout.addWidget(self.group_label("More NanoOS apps"))
+            for title, about, program, icon in others:
+                layout.addWidget(ActionCard(title, about, "Open",
+                                            lambda p=program, t=title: self.launch([p], t), icon=icon))
         layout.addStretch(1)
         self.add_page("Overview", page)
 
@@ -738,6 +737,7 @@ class ControlCenter(NanoShell):
         layout.addStretch(1)
         self.add_page("Performance", page)
 
+
     def set_x3d_mode(self, mode):
         helper = "/usr/lib/nanoos-gamemode/nanoos-gamemode-helper"
         title = "X3D: " + ("V-Cache cores" if mode == "cache" else "clock speed")
@@ -758,48 +758,6 @@ class ControlCenter(NanoShell):
         self.run_privileged(["/bin/sh", "-c", script], f"CPU Boost: {title}", verb="Applying")
 
     # ------------------------------------------------------------ Gaming
-    def build_gaming(self, r):
-        page, layout = self.new_page("Gaming")
-        installed = r["packages"]
-        missing = [package for package, _, _ in GAMING_TOOLS if package not in installed]
-
-        layout.addWidget(self.group_label("NanoOS apps"))
-        layout.addWidget(ActionCard(
-            "NanoOS Game Mode",
-            "Per-game performance profiles and gaming optimizations.",
-            "Launch", lambda: self.launch([GAMEMODE_APP], "NanoOS Game Mode"),
-            enabled=os.path.isfile(GAMEMODE_APP),
-        ))
-        if os.path.isfile(WELCOME_APP):
-            layout.addWidget(ActionCard(
-                "NanoOS Welcome",
-                "Install more gaming components, kernels, software and desktops.",
-                "Launch", lambda: self.launch([WELCOME_APP], "NanoOS Welcome"),
-            ))
-
-        layout.addWidget(self.group_label("Gaming tools"))
-        if missing:
-            layout.addWidget(ActionCard(
-                f"Install all missing tools ({len(missing)})",
-                ", ".join(missing),
-                "Install", lambda: self.install_packages(missing, "gaming tools"),
-                enabled=not r["live"],
-            ))
-        icons = {"nanoos-gamemode": "nanoos-gamemode", "obs-studio": "com.obsproject.Studio"}
-        for package, title, description in GAMING_TOOLS:
-            present = package in installed
-            card = ActionCard(
-                title, description, "Install",
-                lambda package=package, title=title: self.install_packages([package], title),
-                enabled=not r["live"],
-                icon=[icons.get(package, package), "applications-games"],
-            )
-            if present:
-                card.set_badge("Installed", "ok")
-                card.set_action(visible=False)
-            layout.addWidget(card)
-        layout.addStretch(1)
-        self.add_page("Gaming", page)
 
     def launch(self, program, title):
         if QProcess.startDetached(program[0], program[1:]):
@@ -814,98 +772,9 @@ class ControlCenter(NanoShell):
         )
 
     # ------------------------------------------------------------ Kernels & Boot
-    def build_boot(self, r):
-        page, layout = self.new_page("Kernels & Boot")
-        boot = r["boot"]
-        can_change = boot["grub"] and not r["live"] and os.path.isfile(BOOT_CONFIG)
-        if boot["reboot_needed"]:
-            layout.addWidget(self.restart_card())
-        layout.addWidget(self.group_label("Installed kernels"))
-        default = boot["default"]
-        for kernel in boot["kernels"]:
-            parts = [f"Version {kernel['version']}",
-                     "headers installed" if kernel["headers"] else "no headers"]
-            if kernel["nvidia"] is not None:
-                parts.append("NVIDIA driver built" if kernel["nvidia"] else "NVIDIA driver missing")
-            card = ActionCard(
-                kernel["title"], "  ·  ".join(parts), "Boot by default",
-                lambda name=kernel["name"], title=kernel["title"]: self.set_boot_default(name, title),
-                enabled=can_change, icon=["preferences-system-linux", "cpu"],
-            )
-            if kernel["nvidia"] is False or (boot["dkms"] and not kernel["headers"]):
-                card.set_badge("Driver missing", "bad")
-            elif kernel["running"]:
-                card.set_badge("Running", "ok")
-            if kernel["name"] == default:
-                card.set_badge("Running · Default" if kernel["running"] else "Default", "ok")
-                card.set_action(visible=False)
-            layout.addWidget(card)
-        if boot["dkms"] and any(not k["headers"] or k["nvidia"] is False for k in boot["kernels"]):
-            layout.addWidget(ActionCard(
-                "Repair kernel drivers",
-                "Install the missing headers so DKMS rebuilds the driver for every kernel.",
-                "Repair", lambda: self.repair_drivers(boot), enabled=not r["live"],
-                icon="tools-wizard",
-            ))
-        if os.path.isfile(KERNEL_MANAGER_APP):
-            layout.addWidget(ActionCard(
-                "Install or remove kernels",
-                "NanoOS Kernel Manager picks the right NanoOS kernel for this CPU and manages the rest.",
-                "Open Kernel Manager", lambda: self.launch([KERNEL_MANAGER_APP], "NanoOS Kernel Manager"),
-                icon="nanoos-kernel-manager",
-            ))
 
-        layout.addWidget(self.group_label("Boot menu"))
-        default_card = ActionCard(
-            "Default kernel",
-            (KERNEL_NAMES.get(default, default) + " starts unless you pick another one.") if default
-            else "The first menu entry starts (the newest default kernel).",
-            "Use first entry" if default else None,
-            lambda: self.set_boot_default("auto", "First entry"),
-            enabled=can_change, icon="system-run",
-        )
-        layout.addWidget(default_card)
-        timeout = boot["timeout"]
-        layout.addWidget(ActionCard(
-            "Menu timeout",
-            f"The boot menu waits {timeout} s before starting the default." if timeout
-            else "Boot menu timeout not set.",
-            "Change", self.change_boot_timeout, enabled=can_change, icon="chronometer",
-        ))
-        if boot["display"]:
-            layout.addWidget(ActionCard(
-                "Menu resolution",
-                boot["display"].replace(" -> ", "  →  "),
-                "Re-detect", lambda: self.run_privileged([GRUB_DISPLAY], "Boot menu resolution"),
-                enabled=not r["live"], icon="video-display",
-            ))
-        if not boot["grub"]:
-            layout.addWidget(ActionCard("GRUB not detected",
-                                        "Boot settings are only available with the GRUB boot loader."))
-        layout.addStretch(1)
-        self.add_page("Kernels & Boot", page)
 
-    def set_boot_default(self, kernel, title):
-        self.run_privileged([BOOT_CONFIG, "default", kernel], f"Default kernel: {title}", verb="Applying")
 
-    def change_boot_timeout(self):
-        current = (self.report or {}).get("boot", {}).get("timeout") or "5"
-        choices = ["0", "1", "2", "3", "5", "10", "15", "30"]
-        value, ok = QInputDialog.getItem(
-            self, "Boot menu timeout", "Seconds before the default entry starts:",
-            choices, choices.index(current) if current in choices else 4, False,
-        )
-        if ok and value != current:
-            self.run_privileged([BOOT_CONFIG, "timeout", value], f"Boot menu timeout {value} s",
-                                verb="Applying")
-
-    def repair_drivers(self, boot):
-        missing = [f"{k['name']}-headers" for k in boot["kernels"] if not k["headers"]]
-        if missing:
-            self.install_packages(missing, "Kernel driver repair")
-        else:
-            # Headers are there but a module is missing: rebuild with DKMS.
-            self.run_privileged(["dkms", "autoinstall"], "Kernel driver repair")
 
     # ------------------------------------------------------------ Storage
     def build_storage(self, r):

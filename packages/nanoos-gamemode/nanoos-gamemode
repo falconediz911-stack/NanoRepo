@@ -1,7 +1,6 @@
 #!/usr/bin/python3 -sP
-# nanoos-gamemode, from the nanoos-gamemode package.
+# nanoos-gamemode, from the nanoos-gamemode package (UI kit from nanoos-apps).
 import sys
-sys.path.insert(0, "/usr/lib/nanoos-gamemode")
-sys.path.insert(1, "/usr/lib/nanoos-apps")
+sys.path.insert(0, "/usr/lib/nanoos-apps")
 from launcher import run
-run("gamemode.py", "nanoos-gamemode")
+run("gamemode.py", "nanoos-gamemode", app_dir="/usr/lib/nanoos-gamemode")
