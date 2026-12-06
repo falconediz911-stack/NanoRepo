@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=NanoOS Kernel Manager
+GenericName=Kernel Manager
+Comment=Install, remove and choose kernels; picks the right NanoOS kernel for your CPU
+Exec=nanoos-kernel-manager
+Icon=nanoos-kernel-manager
+Terminal=false
+Categories=System;Settings;
+Keywords=NanoOS;Kernel;Linux;Boot;GRUB;Zen;LTS;
+StartupNotify=true
+StartupWMClass=org.nanoos.KernelManager

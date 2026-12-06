@@ -54,6 +54,19 @@ def cpu_is_zen4_plus():
         if line.startswith("flags"):
             return "AuthenticAMD" in info and "avx512_bf16" in line.split()
     return False
+
+
+def cpu_is_x86_64_v4():
+    """AVX-512 F/BW/CD/DQ/VL: the CPU can start the x86-64-v4 kernel."""
+    try:
+        with open("/proc/cpuinfo", encoding="utf-8", errors="replace") as handle:
+            info = handle.read()
+    except OSError:
+        return False
+    for line in info.splitlines():
+        if line.startswith("flags"):
+            return {"avx512f", "avx512bw", "avx512cd", "avx512dq", "avx512vl"} <= set(line.split())
+    return False
 VERSION = "2.0"
 
 
@@ -268,6 +281,12 @@ class WelcomeWindow(NanoShell):
             if not zen:
                 # Never offer a kernel this CPU cannot boot.
                 kernels.pop(0)
+            if cpu_is_x86_64_v4():
+                kernels.insert(0 if not zen else 1, (
+                    "NanoOS Gaming Kernel x86-64-v4"
+                    + (" (recommended for this CPU)" if not zen else ""),
+                    "NanoSched kernel built for CPUs with AVX-512 (x86-64-v4).",
+                    ["linux-nanoos-gaming-v4"]))
         kernels += [
             ("Linux", "Standard Arch Linux kernel.", ["linux"]),
             ("Linux LTS", "Long-term-support Linux kernel.", ["linux-lts"]),

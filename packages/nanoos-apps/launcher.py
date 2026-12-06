@@ -12,7 +12,7 @@ import sys
 from pathlib import Path
 
 APP_DIR = Path("/usr/lib/nanoos-apps")
-THEMED_FILES = ("nanoos_ui.py", "welcome.py", "control_center.py")
+THEMED_FILES = ("nanoos_ui.py", "welcome.py", "control_center.py", "kernel_manager.py")
 
 
 def _set_process_name(name):

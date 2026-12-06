@@ -37,6 +37,7 @@ CPU_BOOST = "/usr/local/bin/nanoos-cpu-boost"
 CPU_BOOST_STATE = Path("/etc/nanoos/cpu-boost.conf")
 GAMEMODE_APP = "/usr/bin/nanoos-gamemode"
 WELCOME_APP = "/usr/bin/nanoos-welcome"
+KERNEL_MANAGER_APP = "/usr/bin/nanoos-kernel-manager"
 DESKTOP_ID = "org.nanoos.ControlCenter"
 
 
@@ -176,6 +177,8 @@ KERNEL_NAMES = {
     "linux": "Linux", "linux-lts": "Linux LTS", "linux-zen": "Linux Zen",
     "linux-hardened": "Linux Hardened", "linux-rt": "Linux RT", "linux-rt-lts": "Linux RT LTS",
     "linux-nanoos-gaming": "NanoOS Gaming Kernel", "linux-nanoos-fluffy": "NanoOS Fluffy Kernel",
+    "linux-nanoos-gaming-zen": "NanoOS Gaming Kernel (Zen 4/5)",
+    "linux-nanoos-gaming-v4": "NanoOS Gaming Kernel (x86-64-v4)",
 }
 
 
@@ -844,12 +847,12 @@ class ControlCenter(NanoShell):
                 "Repair", lambda: self.repair_drivers(boot), enabled=not r["live"],
                 icon="tools-wizard",
             ))
-        if os.path.isfile(WELCOME_APP):
+        if os.path.isfile(KERNEL_MANAGER_APP):
             layout.addWidget(ActionCard(
-                "Install another kernel",
-                "LTS, Zen, Hardened and real-time kernels are one click away in NanoOS Welcome.",
-                "Open Welcome", lambda: self.launch([WELCOME_APP], "NanoOS Welcome"),
-                icon="nanoos-welcome",
+                "Install or remove kernels",
+                "NanoOS Kernel Manager picks the right NanoOS kernel for this CPU and manages the rest.",
+                "Open Kernel Manager", lambda: self.launch([KERNEL_MANAGER_APP], "NanoOS Kernel Manager"),
+                icon="nanoos-kernel-manager",
             ))
 
         layout.addWidget(self.group_label("Boot menu"))

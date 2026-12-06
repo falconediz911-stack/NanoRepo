@@ -1,23 +1,24 @@
 # Maintainer: NanoOS Project <https://nanoosproject.org>
 pkgname=nanoos-apps
-pkgver=3.1.1
+pkgver=3.2.0
 pkgrel=1
-pkgdesc='NanoOS Welcome and NanoOS Control Center'
+pkgdesc='NanoOS Welcome, NanoOS Control Center and NanoOS Kernel Manager'
 arch=('any')
 url='https://nanoosproject.org'
 license=('GPL-3.0-or-later')
 depends=('python' 'pyside6' 'qt6-svg' 'polkit' 'hicolor-icon-theme' 'reflector' 'efibootmgr' 'pacman-contrib')
 install=nanoos-apps.install
 source=(
-  launcher.py welcome.py control_center.py
+  launcher.py welcome.py control_center.py kernel_manager.py
   nanoos_ui.py nanoos_theme.py nanoos_platform.py nanoos_live.py nanoos-boot-config
-  nanoos-welcome nanoos-control-center
-  org.nanoos.Welcome.desktop org.nanoos.ControlCenter.desktop
-  nanoos-welcome.svg nanoos-control-center.svg
+  nanoos-welcome nanoos-control-center nanoos-kernel-manager
+  org.nanoos.Welcome.desktop org.nanoos.ControlCenter.desktop org.nanoos.KernelManager.desktop
+  nanoos-welcome.svg nanoos-control-center.svg nanoos-kernel-manager.svg
 )
-sha256sums=('bf4335919b4b6d0abdb2ffb7f24fb06e5e75ac2164f3d5e4ddee0ff9d691b08a'
-            '11ebaae3982438bd68d833c204ea600945c029659affac3e64612c6bc68d802f'
-            'f90948447b5a5fd213f1bdc410f8a3090f47f696d0aea0154a01f94644de44ef'
+sha256sums=('da3d35eb10bbdc3e0231b22a500dea6994b3c3a1610dd5854798f9c565fce34f'
+            'af2e7588e085420a304357208ed19ad0c7355bc2608a40189424a35f18e287d8'
+            'f09ec6484127fdb1e60877bc0008af45ec8ec2a22acf718a8f57551272b26156'
+            '0ba2303f9afabe60a604760eb345e6fb05c763127fc87e94f618be9f34d1ea12'
             '7a1b74965654a45c70660ba2fabccc682f9170a39e3b2d83bc936096f3ec4a5e'
             '2481618c3464dc56959e336f82896281404ede6db11908b76e59fd8d146daabf'
             '3f94932f32a536859f4565743ce6d29948a494e752c24f27a4fd975253c3316c'
@@ -25,19 +26,25 @@ sha256sums=('bf4335919b4b6d0abdb2ffb7f24fb06e5e75ac2164f3d5e4ddee0ff9d691b08a'
             'f084a1e4ab2e1202a66dcf58a3d89d66059d57529874cc592bf1bd7962e661f8'
             'cfdab3b6da95c5f4476a8ce70f227f35991544d38c0222a77191c90fb7d6aa84'
             '95d5088308f429d86861866b8db1458139855b3c40d96884448f25ae15f808b1'
+            'e53303f317694672f6bb1ff0230292bc6c9a045f1687fffadd5205443c709927'
             'cfdd184773a30a5e5a5e7e79d70aff91e1d56d2ae1aaae0f856f5fb0704ee5de'
             'a01153c26e997558c4326b24d84f2c3abf51d44b5982143000bb637ae02cc024'
+            'd77c77fbc5e5edde1dd56feac134049e54f0d5255dd9db4582cf94ec2fab5ef5'
             'bb1af3b0273786075e20a24bda32cf3bd1e22bb4cb9fcfc591247e208426e70b'
-            '67ee79a5dab29ff75798feb66b399f145b3ac2ec924b81f71dab0dff85ad9d70')
+            '67ee79a5dab29ff75798feb66b399f145b3ac2ec924b81f71dab0dff85ad9d70'
+            'b49a5f7743da7019e9c1f3da929ae0a4b25b695f86815aa4fde8e5c8b92cdfcd')
 
 package() {
   local f
-  for f in launcher.py welcome.py control_center.py nanoos_ui.py nanoos_theme.py nanoos_platform.py nanoos_live.py; do
+  for f in launcher.py welcome.py control_center.py kernel_manager.py nanoos_ui.py nanoos_theme.py nanoos_platform.py nanoos_live.py; do
     install -Dm644 "$f" "$pkgdir/usr/lib/nanoos-apps/$f"
   done
   install -Dm755 nanoos-boot-config "$pkgdir/usr/lib/nanoos-apps/nanoos-boot-config"
   install -Dm755 nanoos-welcome "$pkgdir/usr/bin/nanoos-welcome"
   install -Dm755 nanoos-control-center "$pkgdir/usr/bin/nanoos-control-center"
+  install -Dm755 nanoos-kernel-manager "$pkgdir/usr/bin/nanoos-kernel-manager"
+  install -Dm644 org.nanoos.KernelManager.desktop "$pkgdir/usr/share/applications/org.nanoos.KernelManager.desktop"
+  install -Dm644 nanoos-kernel-manager.svg "$pkgdir/usr/share/icons/hicolor/scalable/apps/nanoos-kernel-manager.svg"
   install -Dm644 org.nanoos.Welcome.desktop "$pkgdir/usr/share/applications/org.nanoos.Welcome.desktop"
   install -Dm644 org.nanoos.ControlCenter.desktop "$pkgdir/usr/share/applications/org.nanoos.ControlCenter.desktop"
   install -Dm644 nanoos-welcome.svg "$pkgdir/usr/share/icons/hicolor/scalable/apps/nanoos-welcome.svg"
