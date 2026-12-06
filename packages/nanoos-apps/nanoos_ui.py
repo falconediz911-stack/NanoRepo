@@ -12,8 +12,8 @@ One window, one set of widgets and one stylesheet for every NanoOS app
   SmoothScrollArea, FadingScrollBar   the NanoOS scroll bar, smooth scrolling
 
 Two looks only: Light and Dark. The choice is the user's
-(~/.config/nanoos/apps.conf: theme=light|dark|system, default system, which
-follows the desktop's light or dark colours). The only animation left is
+(~/.config/nanoos/apps.conf: theme=dark|light|system, default dark; system
+follows the desktop's light or dark colours). No icons: text only. The only animation left is
 the NanoOS scroll bar and its smooth scrolling.
 """
 
@@ -52,7 +52,7 @@ PALETTES = {
 
 
 def theme_setting():
-    """'light', 'dark' or 'system' from the apps settings file."""
+    """'light', 'dark' or 'system' from the apps settings file (default: dark)."""
     try:
         for line in SETTINGS_FILE.read_text(encoding="utf-8").splitlines():
             key, _, value = line.partition("=")
@@ -60,7 +60,7 @@ def theme_setting():
                 return value.strip().lower()
     except OSError:
         pass
-    return "system"
+    return "dark"
 
 
 def save_theme_setting(value):
@@ -149,7 +149,7 @@ class NanoButton(QWidget):
         super().__init__()
         self.text_value = str(text)
         self.variant = variant
-        self.icon = theme_icon(icon) if icon else QIcon()
+        self.icon = QIcon()          # NanoOS 2.0: text only, no icons
         self.hovered = False
         self.pressed = False
         self.active = False
@@ -830,13 +830,7 @@ class ActionCard(QFrame):
         layout = QHBoxLayout(self)
         layout.setContentsMargins(14, 10, 14, 10)
         layout.setSpacing(12)
-        if icon:
-            qicon = theme_icon(icon)
-            if not qicon.isNull():
-                mark = QLabel()
-                mark.setPixmap(qicon.pixmap(QSize(28, 28), self.devicePixelRatioF() or 1.0))
-                mark.setFixedSize(30, 30)
-                layout.addWidget(mark, 0, Qt.AlignmentFlag.AlignVCenter)
+        # `icon` is accepted for compatibility; NanoOS 2.0 cards are text only.
 
         body = QVBoxLayout()
         body.setContentsMargins(0, 0, 0, 0)
