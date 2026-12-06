@@ -217,6 +217,16 @@ _nanoos_initramfs_slim() {
   fi
 }
 
+# 16. NanoOS 2.0 stability: the installer used to write its own I/O
+#     scheduler rule; the packaged rule (60-nanoos-iosched.rules) covers it.
+_nanoos_duplicate_rules() {
+  local f=/etc/udev/rules.d/60-nanoos-ioscheduler.rules
+  [ -f "$f" ] && ! pacman -Qqo "$f" >/dev/null 2>&1 || return 0
+  grep -q 'ATTR{queue/scheduler}="bfq"' "$f" && [ "$(grep -c . "$f")" = 1 ] || return 0
+  rm -f "$f"
+  udevadm control --reload >/dev/null 2>&1 || true
+}
+
 _nanoos_update() {
   _nanoos_identity
   _nanoos_windows_clock
@@ -233,6 +243,7 @@ _nanoos_update() {
   _nanoos_nvidia_sleep
   _nanoos_branding
   _nanoos_initramfs_slim
+  _nanoos_duplicate_rules
 }
 
 post_install() { _nanoos_update; }
