@@ -1,0 +1,2 @@
+# Shelly (Seafoam Labs), repackaged from the AUR shelly-bin recipe for the [nanoos] repo.
+# Needs go-md2man to build (makedepends).
