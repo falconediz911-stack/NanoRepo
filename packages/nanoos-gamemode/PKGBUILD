@@ -12,7 +12,7 @@ install=nanoos-gamemode.install
 source=(gamemode.py nanoos_gamemode_core.py nanoos-gamemode nanoos-gamemode-helper
         nanoos-gamemode-watch nanoos-gamemode-watch.service
         org.nanoos.GameMode.desktop org.nanoos.GameMode.policy nanoos-gamemode.svg)
-sha256sums=('aea23cc26f306a218a65e8b5096ab9f8fcc051b577f0aae5ab4a48ce66f21771'
+sha256sums=('d6f2bdc26ee44cee393dbe755db6cee4a60bb6fc5798a335d2345a3d03a25646'
             '49a003de0bf980a349b3c7e264abaa695adaaeb058e1733fd16b08cf2f420854'
             'dd680100e10405139937d04ec29b939cfac7a61829fc35565f4d52acb9e7cc6f'
             '0d4da53be139cd15c93175546aede30d25bf739ab1242a80f6b932874c05f156'
