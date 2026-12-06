@@ -1,0 +1,512 @@
+#!/usr/bin/python3 -sP
+"""nanoos-eac: get NanoOS ready for Easy Anti-Cheat Linux v2 (Fortnite and later games).
+
+    sudo nanoos-eac            check everything, then fix what can be fixed here (asks first)
+    nanoos-eac --check         only show the checklist (no sudo needed, changes nothing)
+    sudo nanoos-eac --yes      fix without asking
+    sudo nanoos-eac --undo     put the boot options and kexec back as they were
+
+What Easy Anti-Cheat Linux v2 checks (Epic, 2026-12): UEFI Secure Boot with a
+signing key Epic recognises, TPM 2.0 with measured boot, the IOMMU, kernel
+lockdown in integrity mode, kexec disabled and the BPF LSM. Nothing here hides
+or fakes anything: it only turns on the real protections.
+
+Secure Boot and the TPM are switched on in the firmware (BIOS) setup; this tool
+says exactly what to look for there.
+"""
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+VERSION = "1.0.0"
+SHARE = Path(os.environ.get("NANOOS_EAC_SHARE", "/usr/share/nanoos-eac"))
+NANOOS_CERT = SHARE / "NanoOS-Secure-Boot.der"
+KNOWN_KEYS = SHARE / "epic-recognized-keys.json"
+STATE_DIR = Path("/var/lib/nanoos-eac")
+STATE = STATE_DIR / "state.json"
+SYSCTL = Path("/etc/sysctl.d/90-nanoos-eac.conf")
+GRUB_DEFAULTS = Path("/etc/default/grub")
+SB_SETUP = Path("/usr/local/bin/nanoos-secureboot-setup")
+EFI_GLOBAL = "8be4df61-93ca-11d2-aa0d-00e098032b8c"
+# Boot options that switch protections Easy Anti-Cheat needs off.
+FORBIDDEN = ("iommu=off", "iommu=pt", "iommu.passthrough=1", "amd_iommu=off", "intel_iommu=off",
+             "lockdown=none", "module.sig_enforce=0", "efi=noruntime", "nokaslr")
+
+TTY = sys.stdout.isatty()
+C = {k: (v if TTY else "") for k, v in {
+    "ok": "\033[1;32m", "bad": "\033[1;31m", "warn": "\033[1;33m", "acc": "\033[1;38;2;150;115;255m",
+    "dim": "\033[2m", "off": "\033[0m"}.items()}
+
+
+def run(cmd, check=False, **kw):
+    return subprocess.run([str(c) for c in cmd], text=True, capture_output=True, check=check,
+                          env=dict(os.environ, LC_ALL="C"), **kw)
+
+
+def read(path, default=""):
+    try:
+        return Path(path).read_text(encoding="utf-8", errors="replace").strip()
+    except OSError:
+        return default
+
+
+def efivar(name):
+    try:
+        data = Path(f"/sys/firmware/efi/efivars/{name}-{EFI_GLOBAL}").read_bytes()
+        return data[4] if len(data) >= 5 else None
+    except OSError:
+        return None
+
+
+def cmdline():
+    return read("/proc/cmdline").split()
+
+
+def cpu_vendor():
+    match = re.search(r"(?m)^vendor_id\s*:\s*(\S+)", read("/proc/cpuinfo"))
+    return match.group(1) if match else ""
+
+
+def sha256_der(path):
+    out = run(["openssl", "x509", "-inform", "DER", "-in", path, "-noout", "-fingerprint", "-sha256"]).stdout
+    return out.split("=", 1)[-1].strip().replace(":", "").lower() if "=" in out else ""
+
+
+def enrolled_moks():
+    """[(subject CN, sha256)] of every Machine Owner Key."""
+    if not shutil.which("mokutil"):
+        return None
+    result = run(["mokutil", "--list-enrolled"])
+    if result.returncode != 0:
+        return []
+    keys, subject = [], None
+    for line in result.stdout.splitlines():
+        line = line.strip()
+        if line.startswith("Subject:"):
+            found = re.search(r"CN\s*=\s*([^,/]+)", line)
+            subject = found.group(1).strip() if found else line[8:].strip()
+        elif re.fullmatch(r"(SHA1 )?Fingerprint:.*", line) and subject is not None:
+            keys.append((subject, line.split(":", 1)[1].strip().replace(":", "").lower()))
+            subject = None
+    return keys
+
+
+def is_local_key(cn):
+    """Keys made on this PC to sign DKMS modules; anything else (Debian, Ubuntu,
+    another distro's CA) can be needed to start another system and is never removed."""
+    return "dkms" in cn.lower()
+
+
+def recognized_fingerprints():
+    try:
+        data = json.loads(read(KNOWN_KEYS, "{}"))
+    except json.JSONDecodeError:
+        return set(), "unknown"
+    return {f.lower() for f in data.get("recognized_certificate_sha256", [])}, data.get("recognition_status", "unknown")
+
+
+def nvidia_dkms():
+    out = run(["pacman", "-Qq"]).stdout.split()
+    return [p for p in out if p.startswith("nvidia") and p.endswith("-dkms")], set(out)
+
+
+def module_loaded(name):
+    return Path(f"/sys/module/{name}").is_dir()
+
+
+# ---------------------------------------------------------------- checks
+class Check:
+    def __init__(self, name, ok, detail, fix=None, firmware=None):
+        self.name, self.ok, self.detail, self.fix, self.firmware = name, ok, detail, fix, firmware
+
+
+def gather():
+    checks = []
+    uefi = Path("/sys/firmware/efi").is_dir()
+    checks.append(Check("UEFI boot", uefi, "started in UEFI mode" if uefi else "started in legacy BIOS mode",
+                        firmware=None if uefi else "Switch the firmware from Legacy/CSM to UEFI and reinstall the boot loader."))
+
+    sb = efivar("SecureBoot") == 1
+    setup = efivar("SetupMode") == 1
+    checks.append(Check(
+        "Secure Boot", sb, "on" if sb else ("off (firmware in Setup Mode)" if setup else "off"),
+        fix="firmware-keys" if setup and not sb else None,
+        firmware=None if sb else "BIOS: Security / Boot -> Secure Boot -> Enabled (Windows UEFI mode). "
+                                 "Run sudo nanoos-eac first so NanoOS still starts with it on."))
+
+    nanoos_fp = sha256_der(NANOOS_CERT) if NANOOS_CERT.is_file() else ""
+    moks = enrolled_moks()
+    in_firmware = read("/var/lib/nanoos-secureboot/mode") == "firmware"
+    nanoos_enrolled = in_firmware or bool(moks and any(fp == nanoos_fp for _, fp in moks))
+    checks.append(Check(
+        "NanoOS signing key", nanoos_enrolled,
+        "trusted by the firmware" if in_firmware else
+        ("enrolled (MokManager)" if nanoos_enrolled else "not enrolled"),
+        fix=None if nanoos_enrolled or not uefi else "enroll"))
+
+    recognized, status = recognized_fingerprints()
+    others = [(cn, fp) for cn, fp in (moks or []) if fp != nanoos_fp and fp not in recognized]
+    dkms_keys = [cn for cn, _ in others if is_local_key(cn)]
+    foreign = sorted({cn for cn, _ in others if not is_local_key(cn)})
+    parts = []
+    if dkms_keys:
+        parts.append(f"{len(dkms_keys)} DKMS key{'s' if len(dkms_keys) > 1 else ''} made on this PC")
+    if foreign:
+        parts.append("kept (other systems may need them): " + ", ".join(foreign))
+    checks.append(Check(
+        "Other enrolled keys", not dkms_keys,
+        "none" if not others else "; ".join(parts),
+        fix="delete-moks" if dkms_keys else None))
+    epic_ok = nanoos_fp in recognized
+    checks.append(Check(
+        "Key recognised by Epic", epic_ok,
+        "yes" if epic_ok else f"not yet ({status}); EAC games refuse to start until Epic adds the NanoOS key"))
+
+    tpm_major = read("/sys/class/tpm/tpm0/tpm_version_major")
+    checks.append(Check("TPM 2.0", tpm_major == "2",
+                        "TPM 2.0 found" if tpm_major == "2" else ("TPM 1.2 only" if tpm_major else "no TPM"),
+                        firmware=None if tpm_major == "2" else
+                        "BIOS: turn on the firmware TPM (AMD: fTPM / AMD CPU fTPM, Intel: PTT / Intel Platform Trust)."))
+
+    pcrs = [read(f"/sys/class/tpm/tpm0/pcr-sha256/{n}") for n in (8, 9)]
+    measured = all(p and set(p) != {"0"} for p in pcrs)
+    checks.append(Check("Measured boot", measured,
+                        "boot loader and kernel are measured into the TPM" if measured else
+                        ("no TPM" if tpm_major != "2" else "the boot loader does not measure the kernel"),
+                        fix=None if measured or tpm_major != "2" else "bootloader"))
+
+    groups = list(Path("/sys/kernel/iommu_groups").glob("*"))
+    bad_args = [a for a in cmdline() if a in FORBIDDEN]
+    iommu_ok = bool(groups) and not bad_args
+    checks.append(Check("IOMMU", iommu_ok,
+                        f"on ({len(groups)} groups)" if iommu_ok else
+                        ("turned off by boot options: " + " ".join(bad_args) if bad_args else "off"),
+                        fix=None if iommu_ok else "cmdline",
+                        firmware=None if groups or bad_args else
+                        "BIOS: turn on " + ("AMD-Vi / IOMMU" if cpu_vendor() == "AuthenticAMD" else "Intel VT-d") + "."))
+
+    lockdown = re.search(r"\[(\w+)\]", read("/sys/kernel/security/lockdown"))
+    mode = lockdown.group(1) if lockdown else "unavailable"
+    checks.append(Check("Kernel lockdown", mode in ("integrity", "confidentiality"), mode,
+                        fix=None if mode in ("integrity", "confidentiality") else "cmdline"))
+
+    kexec = read("/proc/sys/kernel/kexec_load_disabled", "1") == "1"
+    checks.append(Check("kexec", kexec, "disabled" if kexec else "allowed", fix=None if kexec else "kexec"))
+
+    lsm = read("/sys/kernel/security/lsm").split(",")
+    checks.append(Check("BPF LSM", "bpf" in lsm, "active" if "bpf" in lsm else "not in " + ",".join(lsm),
+                        fix=None if "bpf" in lsm else "cmdline"))
+
+    dkms, installed = nvidia_dkms()
+    if dkms and module_loaded("nvidia"):
+        checks.append(Check("NVIDIA driver", False,
+                            "built by DKMS on this PC: under lockdown it needs its own key, which Epic does not recognise",
+                            fix="nvidia"))
+    return checks
+
+
+def print_checks(checks):
+    print(f"{C['acc']}NanoOS EAC{C['off']} {C['dim']}{VERSION} · Easy Anti-Cheat Linux v2 readiness{C['off']}\n")
+    width = max(len(c.name) for c in checks) + 2
+    for c in checks:
+        mark = f"{C['ok']}✔{C['off']}" if c.ok else f"{C['bad']}✘{C['off']}"
+        print(f"  {mark} {c.name:<{width}}{c.detail}")
+    print()
+
+
+# ---------------------------------------------------------------- state
+def load_state():
+    try:
+        return json.loads(read(STATE, "{}"))
+    except json.JSONDecodeError:
+        return {}
+
+
+def save_state(state):
+    STATE_DIR.mkdir(parents=True, exist_ok=True)
+    STATE.write_text(json.dumps(state, indent=2) + "\n")
+
+
+# ---------------------------------------------------------------- GRUB command line
+def grub_line(text):
+    match = re.search(r'(?m)^GRUB_CMDLINE_LINUX_DEFAULT=(["\']?)(.*?)\1\s*$', text)
+    return match.group(2) if match else None
+
+
+def set_grub_line(text, value):
+    line = f'GRUB_CMDLINE_LINUX_DEFAULT="{value}"'
+    if re.search(r"(?m)^GRUB_CMDLINE_LINUX_DEFAULT=", text):
+        return re.sub(r"(?m)^GRUB_CMDLINE_LINUX_DEFAULT=.*$", line, text, count=1)
+    return text.rstrip("\n") + "\n" + line + "\n"
+
+
+def wanted_args(current):
+    args = [a for a in current.split() if a not in FORBIDDEN and not a.startswith(("lockdown=", "lsm="))]
+    args.append("lockdown=integrity")
+    lsm = read("/sys/kernel/security/lsm")
+    if "bpf" not in lsm.split(","):
+        args.append("lsm=" + ",".join([*(x for x in lsm.split(",") if x), "bpf"] if lsm else
+                                      ["landlock", "lockdown", "yama", "integrity", "bpf"]))
+    if not list(Path("/sys/kernel/iommu_groups").glob("*")) and cpu_vendor() == "GenuineIntel":
+        args.append("intel_iommu=on")
+    return " ".join(dict.fromkeys(args))
+
+
+def regenerate_grub():
+    if shutil.which("nanoos-grub-display"):
+        result = run(["nanoos-grub-display", "--update"])
+    else:
+        result = run(["grub-mkconfig", "-o", "/boot/grub/grub.cfg"])
+    if result.returncode != 0:
+        raise RuntimeError("updating the boot menu failed: " + (result.stderr or result.stdout).strip()[-300:])
+
+
+def fix_cmdline(state):
+    if not GRUB_DEFAULTS.is_file():
+        raise RuntimeError("/etc/default/grub not found: only GRUB is supported.")
+    text = GRUB_DEFAULTS.read_text()
+    current = grub_line(text) or ""
+    new = wanted_args(current)
+    if new == current:
+        return "boot options already set"
+    state.setdefault("grub_cmdline_before", current)
+    GRUB_DEFAULTS.write_text(set_grub_line(text, new))
+    regenerate_grub()
+    return f"boot options: {new}"
+
+
+def fix_kexec(state):
+    SYSCTL.write_text("# nanoos-eac: Easy Anti-Cheat Linux v2 requires kexec to be disabled.\n"
+                      "# Remove with: sudo nanoos-eac --undo\n"
+                      "kernel.kexec_load_disabled = 1\n")
+    state["sysctl"] = str(SYSCTL)
+    run(["sysctl", "-w", "kernel.kexec_load_disabled=1"])
+    return "kexec disabled (now and at every boot)"
+
+
+def fix_bootloader(state):
+    if not SB_SETUP.is_file():
+        raise RuntimeError(f"{SB_SETUP} is missing (it comes with NanoOS installs).")
+    result = run([SB_SETUP, "install"])
+    if result.returncode != 0:
+        raise RuntimeError((result.stdout + result.stderr).strip()[-300:])
+    state["bootloader"] = "nanoos-secureboot-setup install"
+    return "shim + NanoOS GRUB (signed, measures the kernel into the TPM) installed"
+
+
+def fix_enroll(state):
+    if not shutil.which("mokutil"):
+        raise RuntimeError("mokutil is missing (sudo pacman -S mokutil).")
+    print(f"\n{C['acc']}::{C['off']} Enrolling the NanoOS key. mokutil asks for a one-time password:")
+    print("   pick something short, you type it once more on the blue MokManager screen after the restart.")
+    result = subprocess.run(["mokutil", "--import", str(NANOOS_CERT)])
+    if result.returncode != 0:
+        raise RuntimeError("mokutil --import failed or was cancelled.")
+    state["mok_import"] = True
+    return ("after the restart MokManager (blue screen) opens once: Enroll MOK -> Continue -> Yes -> "
+            "type the password -> Reboot")
+
+
+def fix_firmware_keys(state):
+    result = run([SB_SETUP, "firmware-keys"])
+    if result.returncode != 0:
+        raise RuntimeError((result.stdout + result.stderr).strip()[-300:])
+    return "the NanoOS key is in the firmware (Microsoft's kept, Windows still starts)"
+
+
+def kernels_not_signed_by_nanoos():
+    """Kernels in /boot that only start because of another key (e.g. signed on
+    this PC with a DKMS key). Removing that key would stop them booting."""
+    if not shutil.which("sbverify"):
+        raise RuntimeError("sbverify is missing (sudo pacman -S sbsigntools); cannot check the kernels.")
+    pem = STATE_DIR / "nanoos-cert.pem"
+    STATE_DIR.mkdir(parents=True, exist_ok=True)
+    run(["openssl", "x509", "-inform", "DER", "-in", NANOOS_CERT, "-out", pem], check=True)
+    return [k.name for k in sorted(Path("/boot").glob("vmlinuz-*"))
+            if run(["sbverify", "--cert", pem, k]).returncode != 0]
+
+
+def fix_delete_moks(state):
+    if state.get("nvidia_failed"):
+        raise RuntimeError("skipped: the NVIDIA driver still needs its DKMS key.")
+    unsigned = kernels_not_signed_by_nanoos()
+    if unsigned:
+        raise RuntimeError("skipped: these kernels are not signed with the NanoOS key and would stop "
+                           "starting: " + ", ".join(unsigned) + ". Install the NanoOS-signed kernels "
+                           "from the NanoOS repository (or remove these kernels) first.")
+    nanoos_fp = sha256_der(NANOOS_CERT)
+    recognized, _ = recognized_fingerprints()
+    removed = []
+    for cn, fp in enrolled_moks() or []:
+        if fp == nanoos_fp or fp in recognized or not is_local_key(cn):
+            continue
+        export_dir = Path("/var/lib/nanoos-eac/removed-keys")
+        export_dir.mkdir(parents=True, exist_ok=True)
+        # mokutil --export writes MOK-0001.der etc. into the current directory.
+        subprocess.run(["mokutil", "--export"], cwd=export_dir, capture_output=True)
+        match = None
+        for der in sorted(export_dir.glob("MOK-*.der")):
+            if sha256_der(der) == fp:
+                match = der
+        if match is None:
+            raise RuntimeError(f"could not export the key '{cn}' to remove it.")
+        print(f"\n{C['acc']}::{C['off']} Removing '{cn}'. mokutil asks for a one-time password (confirm it after the restart):")
+        if subprocess.run(["mokutil", "--delete", str(match)]).returncode != 0:
+            raise RuntimeError(f"mokutil --delete failed for '{cn}'.")
+        removed.append(cn)
+    return "after the restart MokManager asks to confirm removing: " + ", ".join(removed) if removed else "nothing to remove"
+
+
+def nvidia_packages(installed):
+    """Prebuilt, signed NVIDIA module packages for each installed kernel."""
+    pairs, missing = [], []
+    for kernel in sorted(installed):
+        if not re.fullmatch(r"linux(-[a-z0-9]+)*", kernel) or kernel.endswith(("-headers", "-docs", "-api-headers")) \
+                or kernel.startswith("linux-firmware") or not Path(f"/boot/vmlinuz-{kernel}").is_file():
+            continue
+        if kernel.startswith("linux-nanoos"):
+            pairs.append(f"{kernel}-nvidia-open")
+        elif kernel == "linux":
+            pairs.append("nvidia-open")
+        elif kernel == "linux-lts":
+            pairs.append("nvidia-open-lts")
+        else:
+            missing.append(kernel)
+    return pairs, missing
+
+
+def fix_nvidia(state):
+    dkms, installed = nvidia_dkms()
+    packages, missing = nvidia_packages(installed)
+    if not packages:
+        raise RuntimeError("no kernel with a prebuilt NVIDIA package is installed.")
+    if missing:
+        print(f"{C['warn']}::{C['off']} No signed NVIDIA package exists for: {', '.join(missing)}. "
+              "Those kernels will start without the NVIDIA driver.")
+    # Install first (--ask=4 answers "remove the conflicting DKMS package?" with yes),
+    # so a failed download never leaves the PC without a driver.
+    result = subprocess.run(["pacman", "-Sy", "--needed", "--noconfirm", "--ask=4", *packages])
+    if result.returncode != 0:
+        raise RuntimeError("installing the signed NVIDIA modules failed (see above); DKMS was kept.")
+    still = [p for p in dkms if run(["pacman", "-Qq", p]).returncode == 0]
+    if still and subprocess.run(["pacman", "-Rdd", "--noconfirm", *still]).returncode != 0:
+        raise RuntimeError("removing the DKMS driver failed (see above).")
+    subprocess.run(["mkinitcpio", "-P"], capture_output=True)
+    state["nvidia_switched_from"] = dkms
+    return "NVIDIA driver: signed prebuilt modules (" + ", ".join(packages) + ")"
+
+
+FIXES = {
+    "cmdline": ("Boot options: lockdown=integrity, IOMMU and BPF LSM on", fix_cmdline),
+    "kexec": ("Disable kexec", fix_kexec),
+    "bootloader": ("Install the signed NanoOS boot loader with measured boot", fix_bootloader),
+    "firmware-keys": ("Put the NanoOS key into the firmware (Setup Mode)", fix_firmware_keys),
+    "enroll": ("Enroll the NanoOS key with MokManager", fix_enroll),
+    "delete-moks": ("Remove the DKMS keys made on this PC (after NVIDIA is switched)", fix_delete_moks),
+    "nvidia": ("Switch NVIDIA from DKMS to signed prebuilt modules", fix_nvidia),
+}
+ORDER = ["nvidia", "bootloader", "kexec", "cmdline", "firmware-keys", "enroll", "delete-moks"]
+
+
+def ask(question):
+    try:
+        return input(f"{C['acc']}::{C['off']} {question} [Y/n] ").strip().lower() in ("", "y", "yes")
+    except EOFError:
+        return False
+
+
+def apply(checks, assume_yes):
+    wanted = []
+    for key in ORDER:
+        if any(c.fix == key for c in checks):
+            wanted.append(key)
+    if "firmware-keys" in wanted and "enroll" in wanted:
+        wanted.remove("enroll")
+    firmware = [c for c in checks if c.firmware and not c.ok]
+    if not wanted and not firmware:
+        print(f"{C['ok']}Everything NanoOS can set is ready.{C['off']}")
+        return 0
+    if wanted:
+        print("NanoOS can fix:")
+        for key in wanted:
+            print(f"  • {FIXES[key][0]}")
+        print(f"\n{C['dim']}Lockdown blocks unsigned kernel modules, hibernation and tools that write kernel memory."
+              f" sudo nanoos-eac --undo reverts the boot options and kexec.{C['off']}")
+        if not assume_yes and not ask("Apply these now?"):
+            print("Nothing was changed.")
+            return 1
+        state = load_state()
+        state.pop("nvidia_failed", None)
+        failed = False
+        for key in wanted:
+            try:
+                print(f"{C['ok']}✔{C['off']} {FIXES[key][0]}: {FIXES[key][1](state)}")
+            except Exception as exc:  # keep going, report every step
+                failed = True
+                if key == "nvidia":
+                    state["nvidia_failed"] = True
+                print(f"{C['bad']}✘{C['off']} {FIXES[key][0]}: {exc}")
+            save_state(state)
+    if firmware:
+        print(f"\n{C['warn']}In the firmware (BIOS) setup:{C['off']}")
+        for c in firmware:
+            print(f"  • {c.firmware}")
+    print(f"\nRestart, then run {C['acc']}nanoos-eac --check{C['off']} again.")
+    return 1 if wanted and failed else 0
+
+
+def undo():
+    state = load_state()
+    done = []
+    if "grub_cmdline_before" in state and GRUB_DEFAULTS.is_file():
+        GRUB_DEFAULTS.write_text(set_grub_line(GRUB_DEFAULTS.read_text(), state["grub_cmdline_before"]))
+        regenerate_grub()
+        done.append("boot options restored")
+    if SYSCTL.is_file():
+        SYSCTL.unlink()
+        done.append("kexec allowed again after the next restart")
+    if state.get("nvidia_switched_from"):
+        done.append("NVIDIA stays on the signed modules (reinstall " + ", ".join(state["nvidia_switched_from"])
+                    + " to go back to DKMS)")
+    if state.get("mok_import"):
+        done.append("the NanoOS key stays enrolled (harmless; remove with mokutil --delete)")
+    STATE.unlink(missing_ok=True)
+    print("\n".join(f"{C['ok']}✔{C['off']} {d}" for d in done) if done else "nanoos-eac had not changed anything.")
+    return 0
+
+
+def main(argv):
+    if "-h" in argv or "--help" in argv:
+        print(__doc__.strip())
+        return 0
+    if "--version" in argv:
+        print(VERSION)
+        return 0
+    root = os.geteuid() == 0
+    if "--undo" in argv:
+        if not root:
+            print("Run with sudo: sudo nanoos-eac --undo")
+            return 1
+        return undo()
+    checks = gather()
+    print_checks(checks)
+    if "--check" in argv or "--json" in argv:
+        if "--json" in argv:
+            print(json.dumps([c.__dict__ for c in checks], indent=2))
+        return 0 if all(c.ok for c in checks) else 1
+    if not root:
+        print(f"Run {C['acc']}sudo nanoos-eac{C['off']} to fix what NanoOS can fix.")
+        return 1
+    return apply(checks, "--yes" in argv or "-y" in argv)
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main(sys.argv[1:]))
+    except KeyboardInterrupt:
+        print()
+        sys.exit(130)

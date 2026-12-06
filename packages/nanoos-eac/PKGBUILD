@@ -1,0 +1,19 @@
+# Maintainer: NanoOS Project <https://nanoosproject.org>
+pkgname=nanoos-eac
+pkgver=1.0.0
+pkgrel=1
+pkgdesc='Get NanoOS ready for Easy Anti-Cheat Linux v2: sudo nanoos-eac (lockdown, kexec, measured boot, NanoOS key, signed NVIDIA modules)'
+arch=('any')
+url='https://nanoosproject.org'
+license=('GPL-3.0-or-later')
+depends=('python' 'mokutil' 'openssl' 'sbsigntools' 'grub' 'pacman')
+source=('nanoos-eac' 'NanoOS-Secure-Boot.der' 'epic-recognized-keys.json')
+sha256sums=('731e0367b723f564e390b5760cb5d1667b7cee7515d28ccd9e5d8c0791023c13'
+            '450eb01c934b1bf8a92548cb1024d32327763b658069a89597392fa69ba1dfce'
+            '637e0ff0fa12f0da4739a8dc096f8e3d1ec3eb9a3521734ccfd354ba069f8b23')
+
+package() {
+  install -Dm755 nanoos-eac "$pkgdir/usr/bin/nanoos-eac"
+  install -Dm644 NanoOS-Secure-Boot.der "$pkgdir/usr/share/nanoos-eac/NanoOS-Secure-Boot.der"
+  install -Dm644 epic-recognized-keys.json "$pkgdir/usr/share/nanoos-eac/epic-recognized-keys.json"
+}

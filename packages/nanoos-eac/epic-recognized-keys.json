@@ -1,0 +1,8 @@
+{
+  "schema_version": 1,
+  "recognition_status": "submitted, waiting for Epic",
+  "recognized_certificate_sha256": [],
+  "notes": "Add the NanoOS certificate's SHA-256 only after Epic confirms it recognises the key; ship it in a nanoos-eac update.",
+  "nanoos_certificate_sha256": "450eb01c934b1bf8a92548cb1024d32327763b658069a89597392fa69ba1dfce",
+  "epic_requirements_url": "https://onlineservices.epicgames.com/news/introducing-easy-anti-cheat-linux-v2"
+}
