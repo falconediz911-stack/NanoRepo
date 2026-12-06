@@ -10,7 +10,7 @@ _nanoos_identity() {
   local f name version
   name=$(_nanoos_edition)
   case "$name" in
-    "NanoOS Gaming"|"NanoOS") name="NanoOS Gaming"; version="1.1" ;;
+    "NanoOS Gaming"|"NanoOS") name="NanoOS Gaming"; version="2.0" ;;
     "NanoOS Basic") version="1.0" ;;
     *) return ;;
   esac
