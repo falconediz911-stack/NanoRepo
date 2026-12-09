@@ -1,0 +1,125 @@
+#!/bin/bash
+set -euo pipefail
+
+CONFIG="/etc/nanoos/secureboot.conf"
+
+usage() {
+    cat <<'USAGE'
+NanoOS Kernel Secure Boot Helper
+
+Usage:
+  nanoos-kernel-secureboot status
+  nanoos-kernel-secureboot sign EFI_FILE
+  nanoos-kernel-secureboot verify EFI_FILE
+  nanoos-kernel-secureboot auto
+  nanoos-kernel-secureboot module PRIVATE_KEY CERTIFICATE MODULE_KO
+
+Examples:
+  nanoos-kernel-secureboot status
+  nanoos-kernel-secureboot sign /boot/vmlinuz-nanoos-gaming
+  nanoos-kernel-secureboot verify /boot/vmlinuz-nanoos-gaming
+USAGE
+}
+
+need_sbctl() {
+    command -v sbctl >/dev/null 2>&1 || {
+        echo "ERROR: Install sbctl first." >&2
+        exit 1
+    }
+}
+
+action="${1:-}"
+
+case "$action" in
+    status)
+        need_sbctl
+        sbctl status
+        ;;
+
+    sign)
+        [[ $# -eq 2 ]] || { usage; exit 2; }
+        [[ -f "$2" ]] || { echo "EFI file not found: $2" >&2; exit 1; }
+        need_sbctl
+        sbctl sign --save "$2"
+        echo "[SUCCESS] EFI signing command completed."
+        ;;
+
+    verify)
+        [[ $# -eq 2 ]] || { usage; exit 2; }
+        [[ -f "$2" ]] || { echo "EFI file not found: $2" >&2; exit 1; }
+        command -v sbverify >/dev/null 2>&1 || {
+            echo "ERROR: Install sbsigntools to inspect an individual EFI signature." >&2
+            exit 1
+        }
+        sbverify --list "$2"
+        ;;
+
+    module)
+        [[ $# -eq 4 ]] || { usage; exit 2; }
+
+        key="$2"
+        cert="$3"
+        module="$4"
+
+        [[ -r "$key" && -r "$cert" && -f "$module" ]] || {
+            echo "ERROR: Key, certificate, or module file is missing." >&2
+            exit 1
+        }
+
+        [[ "$module" == *.ko ]] || {
+            echo "ERROR: Supply an uncompressed .ko module." >&2
+            exit 1
+        }
+
+        sign_file="${NANOOS_SIGN_FILE:-/usr/lib/modules/$(uname -r)/build/scripts/sign-file}"
+
+        [[ -x "$sign_file" ]] || {
+            echo "ERROR: Kernel headers sign-file utility not found." >&2
+            echo "Set NANOOS_SIGN_FILE to the matching kernel's scripts/sign-file." >&2
+            exit 1
+        }
+
+        "$sign_file" sha512 "$key" "$cert" "$module"
+        echo "[SUCCESS] Module signing command completed."
+        ;;
+
+    auto)
+        # The hook is inert unless the administrator explicitly enables it.
+        [[ -f "$CONFIG" ]] || exit 0
+
+        owner="$(stat -c '%u' "$CONFIG")"
+        mode="$(stat -c '%a' "$CONFIG")"
+
+        [[ "$owner" == "0" ]] || {
+            echo "ERROR: $CONFIG must be root-owned." >&2
+            exit 1
+        }
+
+        if (( (8#$mode & 022) != 0 )); then
+            echo "ERROR: $CONFIG must not be group/world writable." >&2
+            exit 1
+        fi
+
+        # Root-owned configuration only.
+        # shellcheck disable=SC1090
+        . "$CONFIG"
+
+        [[ "${NANOOS_SECUREBOOT_AUTO_SIGN:-0}" == "1" ]] || exit 0
+
+        image="${NANOOS_KERNEL_IMAGE:-/boot/vmlinuz-nanoos-gaming}"
+
+        if [[ ! -f "$image" ]]; then
+            echo "[SKIP] Kernel image not found or boot partition not mounted: $image"
+            exit 0
+        fi
+
+        need_sbctl
+        sbctl sign --save "$image"
+        echo "[SUCCESS] NanoOS kernel image signed."
+        ;;
+
+    *)
+        usage
+        exit 2
+        ;;
+esac

@@ -1,0 +1,403 @@
+diff --git a/include/linux/sched.h b/include/linux/sched.h
+index c8d0ba9da..2313343f7 100644
+--- a/include/linux/sched.h
++++ b/include/linux/sched.h
+@@ -622,8 +622,12 @@ struct sched_entity {
+ #ifdef CONFIG_NANOOS_SCHED_BURST
+ 	/* NANOOS_BURST_V4: runtime accumulated during this CPU burst. */
+ 	u64 nanoos_burst_time;
+-	/* NANOOS_BURST_V4: bounded burst-priority penalty. */
++	/* NANOOS_BURST_V5: smoothed penalty of past bursts (1/256 nice). */
++	u16 nanoos_burst_hist;
++	/* NANOOS_BURST_V4: bounded burst-priority penalty (nice levels). */
+ 	u8 nanoos_burst_score;
++	/* NANOOS_BURST_V5: reweight in progress (update_curr recursion guard). */
++	u8 nanoos_burst_busy;
+ #endif
+ };
+ 
+diff --git a/init/Kconfig b/init/Kconfig
+index 1c9e0c745..e1872a5c2 100644
+--- a/init/Kconfig
++++ b/init/Kconfig
+@@ -1610,14 +1610,21 @@ config NANOOS_SCHED_BURST
+ config NANOOS_SCHED_BURST_OFFSET
+ 	int "NanoOS burst penalty offset"
+ 	depends on NANOOS_SCHED_BURST
+-	range 20 32
+-	default 24
++	range 16 32
++	default 22
++	help
++	  CPU bursts shorter than 2^offset ns are never penalised.
++	  Runtime control: /proc/sys/kernel/nanosched_burst_offset.
+ 
+ config NANOOS_SCHED_BURST_SCALE
+ 	int "NanoOS burst penalty scale"
+ 	depends on NANOOS_SCHED_BURST
+-	range 0 1024
+-	default 256
++	range 0 2048
++	default 1536
++	help
++	  Penalty per doubling of a CPU burst beyond the offset, in 1/256
++	  nice levels (256 = one nice level per doubling). Runtime control:
++	  /proc/sys/kernel/nanosched_burst_scale.
+ 
+ config NANOOS_SCHED_BURST_SMOOTHNESS
+ 	int "NanoOS burst score smoothing"
+diff --git a/kernel/sched/core.c b/kernel/sched/core.c
+index 91fd22824..e3e833b82 100644
+--- a/kernel/sched/core.c
++++ b/kernel/sched/core.c
+@@ -4591,6 +4591,7 @@ static void __sched_fork(u64 clone_flags, struct task_struct *p)
+ 	 */
+ #ifdef CONFIG_NANOOS_SCHED_BURST
+ 	p->se.nanoos_burst_time = 0;
++	p->se.nanoos_burst_busy = 0;
+ #endif
+ 
+ 
+diff --git a/kernel/sched/fair.c b/kernel/sched/fair.c
+index 51a414674..c84581c90 100644
+--- a/kernel/sched/fair.c
++++ b/kernel/sched/fair.c
+@@ -1110,6 +1110,31 @@ struct sched_entity *__pick_first_entity(struct cfs_rq *cfs_rq)
+  * When run to parity is disabled, we give a minimum quantum to the running
+  * entity to ensure progress.
+  */
++#ifdef CONFIG_NANOOS_SCHED_BURST
++/*
++ * NANOOS_BURST_V5: a task that already carries a burst penalty (a CPU hog)
++ * only gets this much slice protection, so a waking interactive task that
++ * EEVDF cannot pick yet still runs within this bound, not a whole slice.
++ * Protection is a run-to-parity convenience, not part of EEVDF's fairness.
++ * /proc/sys/kernel/nanosched_hog_protect_us, 0 = off.
++ */
++static unsigned int sysctl_nanosched_hog_protect_us = 250;
++
++static inline u64 nanoos_protect_cap(struct sched_entity *se, u64 slice)
++{
++	unsigned int cap_us = READ_ONCE(sysctl_nanosched_hog_protect_us);
++
++	if (cap_us && entity_is_task(se) && se->nanoos_burst_score)
++		slice = min_t(u64, slice, (u64)cap_us * NSEC_PER_USEC);
++	return slice;
++}
++#else
++static inline u64 nanoos_protect_cap(struct sched_entity *se, u64 slice)
++{
++	return slice;
++}
++#endif
++
+ static inline void set_protect_slice(struct cfs_rq *cfs_rq, struct sched_entity *se)
+ {
+ 	u64 slice = normalized_sysctl_sched_base_slice;
+@@ -1119,6 +1144,7 @@ static inline void set_protect_slice(struct cfs_rq *cfs_rq, struct sched_entity
+ 		slice = cfs_rq_min_slice(cfs_rq);
+ 
+ 	slice = min(slice, se->slice);
++	slice = nanoos_protect_cap(se, slice);
+ 	if (slice != se->slice)
+ 		vprot = min_vruntime(vprot, se->vruntime + calc_delta_fair(slice, se));
+ 
+@@ -1127,7 +1153,7 @@ static inline void set_protect_slice(struct cfs_rq *cfs_rq, struct sched_entity
+ 
+ static inline void update_protect_slice(struct cfs_rq *cfs_rq, struct sched_entity *se)
+ {
+-	u64 slice = cfs_rq_min_slice(cfs_rq);
++	u64 slice = nanoos_protect_cap(se, cfs_rq_min_slice(cfs_rq));
+ 
+ 	se->vprot = min_vruntime(se->vprot, se->vruntime + calc_delta_fair(slice, se));
+ }
+@@ -2080,6 +2106,11 @@ s64 update_curr_common(struct rq *rq)
+ /*
+  * Update the current task's runtime statistics.
+  */
++#ifdef CONFIG_NANOOS_SCHED_BURST
++static void nanoos_update_running_burst(struct cfs_rq *cfs_rq,
++					struct sched_entity *se);
++#endif
++
+ static void update_curr(struct cfs_rq *cfs_rq)
+ {
+ 	/*
+@@ -2116,6 +2147,12 @@ static void update_curr(struct cfs_rq *cfs_rq)
+ 	curr->vruntime += calc_delta_fair(delta_exec, curr);
+ 	resched = update_deadline(cfs_rq, curr);
+ 
++#ifdef CONFIG_NANOOS_SCHED_BURST
++	/* NANOOS_BURST_V5: penalise a CPU hog while it runs. */
++	if (entity_is_task(curr))
++		nanoos_update_running_burst(cfs_rq, curr);
++#endif
++
+ 	if (entity_is_task(curr)) {
+ 		/*
+ 		 * If the fair_server is active, we need to account for the
+@@ -4834,25 +4871,52 @@ static void reweight_entity(struct cfs_rq *cfs_rq, struct sched_entity *se,
+ #define NANOOS_BURST_MAX_SCORE 39
+ 
+ /*
+- * Burst score:
+- * - Offset establishes the short-burst exemption threshold.
+- * - Each doubling beyond the threshold adds a bounded penalty.
+- * - Score is capped to avoid unbounded priority changes.
++ * NANOOS_BURST_V5: runtime tunables (/proc/sys/kernel/nanosched_burst_*).
++ *
++ * A task's burst is the CPU time it has used since it last slept. Bursts
++ * shorter than 2^offset ns are free; every doubling beyond that costs
++ * scale/256 nice levels, computed with a fractional log2 so the penalty
++ * grows smoothly instead of in whole steps. Unlike v4, the penalty is
++ * applied while the task runs, so pure CPU hogs (which never sleep) are
++ * penalised too, and a waking interactive task can preempt them.
+  */
+-static u8 nanoos_calculate_burst_score(u64 burst_ns)
++static unsigned int sysctl_nanosched_burst_offset = CONFIG_NANOOS_SCHED_BURST_OFFSET;
++static unsigned int sysctl_nanosched_burst_scale = CONFIG_NANOOS_SCHED_BURST_SCALE;
++static unsigned int sysctl_nanosched_burst_smoothness = CONFIG_NANOOS_SCHED_BURST_SMOOTHNESS;
++static unsigned int sysctl_nanosched_burst_preempt = 1;
++
++/* log2(x) in 8.8 fixed point; mantissa linearly approximated. */
++static inline u32 nanoos_log2_fp8(u64 x)
+ {
+-	u64 threshold = 1ULL << CONFIG_NANOOS_SCHED_BURST_OFFSET;
+-	u32 steps = 0;
+-	u32 score;
++	u32 msb;
+ 
+-	while (burst_ns > threshold && steps < NANOOS_BURST_MAX_SCORE) {
+-		burst_ns >>= 1;
+-		steps++;
+-	}
++	if (!x)
++		return 0;
++	msb = fls64(x) - 1;
++	if (msb >= 8)
++		x >>= msb - 8;
++	else
++		x <<= 8 - msb;
++	return (msb << 8) | (u32)(x & 0xff);
++}
++
++/* Penalty of a burst in 1/256 nice levels, capped at 39 levels. */
++static u32 nanoos_burst_penalty(u64 burst_ns)
++{
++	u32 greed = nanoos_log2_fp8(burst_ns);
++	u32 tolerance = READ_ONCE(sysctl_nanosched_burst_offset) << 8;
++	u32 penalty;
+ 
+-	score = (steps * CONFIG_NANOOS_SCHED_BURST_SCALE) >> 8;
++	if (greed <= tolerance)
++		return 0;
++	penalty = (u32)(((u64)(greed - tolerance) *
++			 READ_ONCE(sysctl_nanosched_burst_scale)) >> 8);
++	return min_t(u32, penalty, NANOOS_BURST_MAX_SCORE << 8);
++}
+ 
+-	return min_t(u32, score, NANOOS_BURST_MAX_SCORE);
++static inline bool nanoos_burst_exempt(struct task_struct *p)
++{
++	return (p->flags & PF_KTHREAD) || p->policy == SCHED_IDLE;
+ }
+ 
+ /*
+@@ -4874,7 +4938,7 @@ static void nanoos_apply_burst_weight(struct cfs_rq *cfs_rq,
+ 	p = task_of(se);
+ 
+ 	/* Keep kernel worker and SCHED_IDLE weighting unchanged. */
+-	if (p->flags & PF_KTHREAD || p->policy == SCHED_IDLE)
++	if (nanoos_burst_exempt(p))
+ 		return;
+ 
+ 	base_prio = p->static_prio - MAX_RT_PRIO;
+@@ -4886,55 +4950,151 @@ static void nanoos_apply_burst_weight(struct cfs_rq *cfs_rq,
+ 
+ 	weight = scale_load(sched_prio_to_weight[effective_prio]);
+ 
+-	if (se->load.weight != weight)
++	if (se->load.weight != weight && !se->nanoos_burst_busy) {
++		se->nanoos_burst_busy = 1;
+ 		reweight_entity(cfs_rq, se, weight);
++		se->nanoos_burst_busy = 0;
++	}
+ }
+ 
+ /*
+- * Finish a CPU burst when a task sleeps.
+- * Exponential smoothing avoids abrupt priority oscillation.
++ * Called from update_curr() for the running task: the penalty only ever
++ * grows during a burst (max of the running burst and the smoothed history),
++ * so the weight changes at most once per nice level crossed.
++ */
++static void nanoos_update_running_burst(struct cfs_rq *cfs_rq,
++					struct sched_entity *se)
++{
++	u32 penalty;
++	u8 score;
++
++	if (se->nanoos_burst_busy || nanoos_burst_exempt(task_of(se)))
++		return;
++
++	penalty = max_t(u32, nanoos_burst_penalty(se->nanoos_burst_time),
++			se->nanoos_burst_hist);
++	score = penalty >> 8;
++	if (score <= se->nanoos_burst_score)
++		return;
++
++	se->nanoos_burst_score = score;
++	nanoos_apply_burst_weight(cfs_rq, se);
++}
++
++/*
++ * Finish a CPU burst when a task sleeps. A growing penalty is smoothed in
++ * (1/2^smoothness of the step), a shrinking one is forgiven at once, so
++ * an app that turns interactive again gets its priority back immediately.
+  */
+ static void nanoos_finish_burst(struct cfs_rq *cfs_rq,
+ 				struct sched_entity *se)
+ {
+ 	struct task_struct *p;
+-	u64 burst;
+-	u32 previous;
+-	u32 score;
++	u32 burst_penalty;
++	u32 hist;
+ 	u32 smooth;
+-	u32 history;
++	u8 score;
+ 
+ 	if (!entity_is_task(se))
+ 		return;
+ 
+ 	p = task_of(se);
+-	burst = se->nanoos_burst_time;
+-	previous = se->nanoos_burst_score;
++	burst_penalty = nanoos_burst_exempt(p) ? 0 :
++			nanoos_burst_penalty(se->nanoos_burst_time);
+ 
+ 	/* The next wakeup starts a new burst. */
+ 	se->nanoos_burst_time = 0;
+ 
+-	if (p->flags & PF_KTHREAD || p->policy == SCHED_IDLE)
+-		score = 0;
++	hist = se->nanoos_burst_hist;
++	smooth = min_t(u32, READ_ONCE(sysctl_nanosched_burst_smoothness), 3);
++	if (burst_penalty > hist)
++		hist += (burst_penalty - hist + (1U << smooth) - 1) >> smooth;
+ 	else
+-		score = nanoos_calculate_burst_score(burst);
+-
+-	smooth = CONFIG_NANOOS_SCHED_BURST_SMOOTHNESS;
+-
+-	if (smooth) {
+-		history = (1U << smooth) - 1;
+-		score = (previous * history + score) / (history + 1);
+-	}
+-
+-	score = min_t(u32, score, NANOOS_BURST_MAX_SCORE);
++		hist = burst_penalty;
++	se->nanoos_burst_hist = hist;
+ 
+-	if (score == previous)
++	score = hist >> 8;
++	if (score == se->nanoos_burst_score)
+ 		return;
+ 
+ 	se->nanoos_burst_score = score;
+ 	nanoos_apply_burst_weight(cfs_rq, se);
+ }
+ 
++/*
++ * Wakeup preemption: an eligible waking task that carries less burst
++ * penalty than the running task (i.e. is more interactive) may cancel the
++ * runner's slice protection. The final choice is still EEVDF's pick, so
++ * fairness and lag accounting stay intact.
++ */
++static inline bool nanoos_burst_wakeup_preempt(struct cfs_rq *cfs_rq,
++					       struct sched_entity *pse,
++					       struct sched_entity *se)
++{
++	if (!READ_ONCE(sysctl_nanosched_burst_preempt))
++		return false;
++	if (!entity_is_task(pse) || !entity_is_task(se))
++		return false;
++	if (pse->nanoos_burst_score >= se->nanoos_burst_score)
++		return false;
++	return entity_eligible(cfs_rq, pse);
++}
++
++static const struct ctl_table nanosched_sysctls[] = {
++	{
++		.procname	= "nanosched_burst_offset",
++		.data		= &sysctl_nanosched_burst_offset,
++		.maxlen		= sizeof(unsigned int),
++		.mode		= 0644,
++		.proc_handler	= proc_douintvec_minmax,
++		.extra1		= SYSCTL_ZERO,
++		.extra2		= SYSCTL_INT_MAX,
++	},
++	{
++		.procname	= "nanosched_burst_scale",
++		.data		= &sysctl_nanosched_burst_scale,
++		.maxlen		= sizeof(unsigned int),
++		.mode		= 0644,
++		.proc_handler	= proc_douintvec_minmax,
++		.extra1		= SYSCTL_ZERO,
++		.extra2		= SYSCTL_INT_MAX,
++	},
++	{
++		.procname	= "nanosched_burst_smoothness",
++		.data		= &sysctl_nanosched_burst_smoothness,
++		.maxlen		= sizeof(unsigned int),
++		.mode		= 0644,
++		.proc_handler	= proc_douintvec_minmax,
++		.extra1		= SYSCTL_ZERO,
++		.extra2		= SYSCTL_THREE,
++	},
++	{
++		.procname	= "nanosched_hog_protect_us",
++		.data		= &sysctl_nanosched_hog_protect_us,
++		.maxlen		= sizeof(unsigned int),
++		.mode		= 0644,
++		.proc_handler	= proc_douintvec_minmax,
++		.extra1		= SYSCTL_ZERO,
++		.extra2		= SYSCTL_INT_MAX,
++	},
++	{
++		.procname	= "nanosched_burst_preempt",
++		.data		= &sysctl_nanosched_burst_preempt,
++		.maxlen		= sizeof(unsigned int),
++		.mode		= 0644,
++		.proc_handler	= proc_douintvec_minmax,
++		.extra1		= SYSCTL_ZERO,
++		.extra2		= SYSCTL_ONE,
++	},
++};
++
++static int __init nanosched_sysctl_init(void)
++{
++	register_sysctl_init("kernel", nanosched_sysctls);
++	return 0;
++}
++late_initcall(nanosched_sysctl_init);
++
+ #endif /* CONFIG_NANOOS_SCHED_BURST */
+ 
+ 
+@@ -10092,6 +10252,14 @@ static void wakeup_preempt_fair(struct rq *rq, struct task_struct *p, int wake_f
+ 		goto pick;
+ 	}
+ 
++#ifdef CONFIG_NANOOS_SCHED_BURST
++	/* NANOOS_BURST_V5: a less bursty waker may end a hog's protection. */
++	if (nanoos_burst_wakeup_preempt(cfs_rq, pse, se)) {
++		preempt_action = PREEMPT_WAKEUP_SHORT;
++		goto pick;
++	}
++#endif
++
+ 	/*
+ 	 * Ignore wakee preemption on WF_FORK as it is less likely that
+ 	 * there is shared data as exec often follow fork. Do not

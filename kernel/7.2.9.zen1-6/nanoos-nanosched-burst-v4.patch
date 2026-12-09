@@ -1,0 +1,299 @@
+--- a/init/Kconfig
++++ b/init/Kconfig
+@@ -1575,8 +1575,56 @@
+ 	  data and heap segment sizes, and a few additional /proc filesystem
+ 	  entries.
+ 
+ 	  If unsure, say N here.
++
++# NANOOS_NATIVE_LATENCY_V1
++config NANOOS_SCHED
++	bool "NanoOS native low-latency scheduling policy"
++	depends on X86_64
++	default y
++	help
++	  Select the NanoOS latency policy inside the Zen fair scheduler.
++	  This retains the existing scheduler infrastructure and changes
++	  the default scheduling request size.
++
++config NANOOS_SCHED_BASE_SLICE_NS
++	int "NanoOS scheduling base slice (nanoseconds)"
++	depends on NANOOS_SCHED
++	range 200000 2000000
++	default 350000
++	help
++	  Default scheduling request size used by the NanoOS latency policy.
++	  This value is configurable at runtime through the existing
++	  scheduler base-slice control.
++
++
++# NANOOS_BURST_V4
++config NANOOS_SCHED_BURST
++	bool "NanoOS burst-aware EEVDF policy"
++	depends on NANOOS_SCHED
++	default y
++	help
++	  Enables native NanoOS burst tracking and BORE-inspired
++	  task weighting inside the existing Zen fair scheduler.
++
++config NANOOS_SCHED_BURST_OFFSET
++	int "NanoOS burst penalty offset"
++	depends on NANOOS_SCHED_BURST
++	range 20 32
++	default 24
++
++config NANOOS_SCHED_BURST_SCALE
++	int "NanoOS burst penalty scale"
++	depends on NANOOS_SCHED_BURST
++	range 0 1024
++	default 256
++
++config NANOOS_SCHED_BURST_SMOOTHNESS
++	int "NanoOS burst score smoothing"
++	depends on NANOOS_SCHED_BURST
++	range 0 3
++	default 1
+ 
+ config SCHED_AUTOGROUP
+ 	bool "Automatic process group scheduling"
+ 	depends on !SCHED_ALT
+--- a/include/linux/sched.h
++++ b/include/linux/sched.h
+@@ -617,8 +617,15 @@
+ 	 * Put into separate cache line so it does not
+ 	 * collide with read-mostly values above.
+ 	 */
+ 	struct sched_avg		avg;
++
++#ifdef CONFIG_NANOOS_SCHED_BURST
++	/* NANOOS_BURST_V4: runtime accumulated during this CPU burst. */
++	u64 nanoos_burst_time;
++	/* NANOOS_BURST_V4: bounded burst-priority penalty. */
++	u8 nanoos_burst_score;
++#endif
+ };
+ 
+ struct sched_rt_entity {
+ 	struct list_head		run_list;
+--- a/kernel/sched/core.c
++++ b/kernel/sched/core.c
+@@ -4585,8 +4585,16 @@
+  * initialize the boot CPU's idle task.
+  */
+ static void __sched_fork(u64 clone_flags, struct task_struct *p)
+ {
++	/* NANOOS_BURST_V4: a child starts a fresh CPU burst.
++	 * Its copied burst score remains inherited from its parent.
++	 */
++#ifdef CONFIG_NANOOS_SCHED_BURST
++	p->se.nanoos_burst_time = 0;
++#endif
++
++
+ 	p->on_rq			= 0;
+ 
+ 	p->se.on_rq			= 0;
+ 	p->se.exec_start		= 0;
+--- a/kernel/sched/fair.c
++++ b/kernel/sched/fair.c
+@@ -75,9 +75,15 @@
+  * Minimal preemption granularity for CPU-bound tasks:
+  *
+  * (default: 0.70 msec * (1 + ilog(ncpus)), units: nanoseconds)
+  */
+-#ifdef CONFIG_ZEN_INTERACTIVE
++/* NANOOS_NATIVE_LATENCY_V1_BEGIN */
++#if defined(CONFIG_NANOOS_SCHED)
++unsigned int sysctl_sched_base_slice =
++	CONFIG_NANOOS_SCHED_BASE_SLICE_NS;
++static unsigned int normalized_sysctl_sched_base_slice =
++	CONFIG_NANOOS_SCHED_BASE_SLICE_NS;
++#elif defined(CONFIG_ZEN_INTERACTIVE)
+ unsigned int sysctl_sched_base_slice			= 400000ULL;
+ static unsigned int normalized_sysctl_sched_base_slice	= 400000ULL;
+ #else
+ unsigned int sysctl_sched_base_slice			= 700000ULL;
+@@ -2092,8 +2098,21 @@
+ 
+ 	delta_exec = update_se(rq, curr);
+ 	if (unlikely(delta_exec <= 0))
+ 		return;
++#ifdef CONFIG_NANOOS_SCHED_BURST
++	if (entity_is_task(curr)) {
++		u64 nanoos_delta = (u64)delta_exec;
++
++		if (nanoos_delta >= 60000000000ULL ||
++		    curr->nanoos_burst_time >=
++		    60000000000ULL - nanoos_delta)
++			curr->nanoos_burst_time = 60000000000ULL;
++		else
++			curr->nanoos_burst_time += nanoos_delta;
++	}
++#endif
++
+ 
+ 	curr->vruntime += calc_delta_fair(delta_exec, curr);
+ 	resched = update_deadline(cfs_rq, curr);
+ 
+@@ -4809,8 +4828,118 @@
+ 		cfs_rq->nr_queued++;
+ 	}
+ }
+ 
++#ifdef CONFIG_NANOOS_SCHED_BURST
++
++#define NANOOS_BURST_MAX_SCORE 39
++
++/*
++ * Burst score:
++ * - Offset establishes the short-burst exemption threshold.
++ * - Each doubling beyond the threshold adds a bounded penalty.
++ * - Score is capped to avoid unbounded priority changes.
++ */
++static u8 nanoos_calculate_burst_score(u64 burst_ns)
++{
++	u64 threshold = 1ULL << CONFIG_NANOOS_SCHED_BURST_OFFSET;
++	u32 steps = 0;
++	u32 score;
++
++	while (burst_ns > threshold && steps < NANOOS_BURST_MAX_SCORE) {
++		burst_ns >>= 1;
++		steps++;
++	}
++
++	score = (steps * CONFIG_NANOOS_SCHED_BURST_SCALE) >> 8;
++
++	return min_t(u32, score, NANOOS_BURST_MAX_SCORE);
++}
++
++/*
++ * Convert the task's base nice priority plus its burst penalty
++ * into a fair weight. reweight_entity() preserves EEVDF lag and
++ * virtual-deadline accounting.
++ */
++static void nanoos_apply_burst_weight(struct cfs_rq *cfs_rq,
++				      struct sched_entity *se)
++{
++	struct task_struct *p;
++	int base_prio;
++	int effective_prio;
++	unsigned long weight;
++
++	if (!entity_is_task(se))
++		return;
++
++	p = task_of(se);
++
++	/* Keep kernel worker and SCHED_IDLE weighting unchanged. */
++	if (p->flags & PF_KTHREAD || p->policy == SCHED_IDLE)
++		return;
++
++	base_prio = p->static_prio - MAX_RT_PRIO;
++	base_prio = clamp_t(int, base_prio, 0, 39);
++
++	effective_prio = min_t(int,
++			       base_prio + se->nanoos_burst_score,
++			       39);
++
++	weight = scale_load(sched_prio_to_weight[effective_prio]);
++
++	if (se->load.weight != weight)
++		reweight_entity(cfs_rq, se, weight);
++}
++
++/*
++ * Finish a CPU burst when a task sleeps.
++ * Exponential smoothing avoids abrupt priority oscillation.
++ */
++static void nanoos_finish_burst(struct cfs_rq *cfs_rq,
++				struct sched_entity *se)
++{
++	struct task_struct *p;
++	u64 burst;
++	u32 previous;
++	u32 score;
++	u32 smooth;
++	u32 history;
++
++	if (!entity_is_task(se))
++		return;
++
++	p = task_of(se);
++	burst = se->nanoos_burst_time;
++	previous = se->nanoos_burst_score;
++
++	/* The next wakeup starts a new burst. */
++	se->nanoos_burst_time = 0;
++
++	if (p->flags & PF_KTHREAD || p->policy == SCHED_IDLE)
++		score = 0;
++	else
++		score = nanoos_calculate_burst_score(burst);
++
++	smooth = CONFIG_NANOOS_SCHED_BURST_SMOOTHNESS;
++
++	if (smooth) {
++		history = (1U << smooth) - 1;
++		score = (previous * history + score) / (history + 1);
++	}
++
++	score = min_t(u32, score, NANOOS_BURST_MAX_SCORE);
++
++	if (score == previous)
++		return;
++
++	se->nanoos_burst_score = score;
++	nanoos_apply_burst_weight(cfs_rq, se);
++}
++
++#endif /* CONFIG_NANOOS_SCHED_BURST */
++
++
++
+ static void reweight_task_fair(struct rq *rq, struct task_struct *p,
+ 			       const struct load_weight *lw)
+ {
+ 	struct sched_entity *se = &p->se;
+@@ -6235,8 +6364,13 @@
+ 	 * undo/redo all that. Seems wasteful.
+ 	 */
+ 	update_cfs_group(se);
+ 
++#ifdef CONFIG_NANOOS_SCHED_BURST
++	if (entity_is_task(se))
++		nanoos_apply_burst_weight(cfs_rq, se);
++#endif
++
+ 	/*
+ 	 * XXX now that the entity has been re-weighted, and it's lag adjusted,
+ 	 * we can place the entity.
+ 	 */
+@@ -6334,8 +6468,13 @@
+ 	bool sleep = flags & DEQUEUE_SLEEP;
+ 	int action = 0;
+ 
+ 	update_curr(cfs_rq);
++#ifdef CONFIG_NANOOS_SCHED_BURST
++	if ((flags & DEQUEUE_SLEEP) && entity_is_task(se))
++		nanoos_finish_burst(cfs_rq, se);
++#endif
++
+ 	clear_buddies(cfs_rq, se);
+ 
+ 	if (flags & DEQUEUE_DELAYED) {
+ 		WARN_ON_ONCE(!se->sched_delayed);
+--- a/kernel/sched/fair.c
++++ b/kernel/sched/fair.c
+@@ -4947,8 +4947,12 @@
+ 	struct load_weight *load = &se->load;
+ 
+ 	reweight_entity(cfs_rq, se, lw->weight);
+ 	load->inv_weight = lw->inv_weight;
++#ifdef CONFIG_NANOOS_SCHED_BURST
++	/* Reapply burst policy after the base nice weight changes. */
++	nanoos_apply_burst_weight(cfs_rq, se);
++#endif
+ }
+ 
+ static inline int throttled_hierarchy(struct cfs_rq *cfs_rq);
+ 

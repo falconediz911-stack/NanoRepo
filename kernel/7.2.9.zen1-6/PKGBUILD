@@ -1,0 +1,809 @@
+# Maintainer: Jan Alexander Steffens (heftig) <heftig@archlinux.org>
+
+# NanoOS 2.0: kernel packages are named without "linux-" (nanoos-gaming,
+# nanoos-gaming-zen, ...). They replace the old linux-nanoos-gaming* names.
+pkgbase=nanoos-gaming
+# NANOOS_CPU_TARGET=zen builds nanoos-gaming-zen: -march=znver4
+# -mtune=znver5 for AMD Ryzen 7000 (Zen 4) and 9000 (Zen 5). Zen 5 runs all
+# Zen 4 code, so one package serves both; the installer and Welcome pick it.
+[[ ${NANOOS_CPU_TARGET:-generic} == zen ]] && pkgbase=nanoos-gaming-zen
+# NANOOS_CPU_TARGET=v4 builds nanoos-gaming-v4: -march=x86-64-v4 for
+# CPUs with AVX-512 (Intel Ice Lake/Sapphire Rapids and newer with AVX-512,
+# AMD Zen 4+). The kernel itself never uses SSE/AVX (-mno-avx), so the gain
+# over x86-64-v3 is small; it exists for completeness of the CPU-tuned set.
+[[ ${NANOOS_CPU_TARGET:-generic} == v4 ]] && pkgbase=nanoos-gaming-v4
+# NANOOS_CPU_TARGET=zen5 builds nanoos-gaming-zen5: -march=znver5 for
+# AMD Ryzen 9000 and newer (Zen 5). Zen 4 cannot run it; it keeps -zen.
+[[ ${NANOOS_CPU_TARGET:-generic} == zen5 ]] && pkgbase=nanoos-gaming-zen5
+# The name these packages had before NanoOS 2.0 (pacman replaces it).
+_oldbase=linux-$pkgbase
+export LLVM=1
+pkgver=7.2.9.zen1
+pkgrel=6
+pkgdesc='NanoOS Gaming kernel with ThinLTO and AutoFDO profiling support'
+url='https://github.com/zen-kernel/zen-kernel'
+arch=(
+  x86_64
+)
+license=(GPL-2.0-only)
+makedepends=(
+  bc
+  binutils
+  cpio
+  gettext
+  glibc
+  libelf
+  libgcc
+  openssl
+  pahole
+  perl
+  python
+  rust
+  rust-bindgen
+  rust-src
+  tar
+  xxhash
+  xz
+  zlib
+  zstd
+
+  clang
+  llvm
+  lld
+)
+options=(
+  !debug
+  !strip
+)
+# NANOOS_PATCHY_V3_OPTIONS_BEGIN
+: "${NANOOS_CPU_TARGET:=generic}"
+: "${NANOOS_SCHEDULER:=eevdf}"
+: "${NANOOS_PROPELLER_MODE:=off}"
+: "${NANOOS_PROPELLER_PROFILE_PREFIX:=}"
+: "${NANOOS_HARDENING_MODE:=balanced}"
+: "${NANOOS_REQUIRE_MODULE_SIG_FORCE:=0}"
+: "${NANOOS_MODULE_SIGNING_KEY:=}"
+: "${NANOOS_PATCHY_V3_BORE_AVAILABLE:=0}"
+# NANOOS_PATCHY_V3_OPTIONS_END
+
+_srcname=linux-${pkgver%.*}
+_srctag=v${pkgver%.*}-${pkgver##*.}
+source=(
+  https://cdn.kernel.org/pub/linux/kernel/v${pkgver%%.*}.x/${_srcname}.tar.{xz,sign}
+  $url/releases/download/$_srctag/linux-$_srctag.patch.zst{,.sig}
+)
+source_x86_64=(config.x86_64)
+validpgpkeys=(
+  ABAF11C65A2970B130ABE3C479BE3E4300411886  # Linus Torvalds
+  647F28654894E3BD457199BE38DBBDC86092693E  # Greg Kroah-Hartman
+  83BC8889351B5DEBBB68416EB8AC08600F108CDF  # Jan Alexander Steffens (heftig)
+)
+b2sums=('c853d45f0df3b713a84695c487b56e44d40da007fb48700be4bf0180c6aa15e7f087ac2d52f1cf7997b4de262aeae5094c772f36297405de1c7b8985a420328b'
+        'SKIP'
+        '6744ba25d1f862ab94fa5cb74446a450308e09b7dcc5c7b3b7210734fd3b8865ee3aec8e6738b520770584bead2c5d1ad2632e6d10367a16c48d026e36cf3d45'
+        'SKIP')
+b2sums_x86_64=('c54ec0569ff8dc0a8c2dd1a066f6e8175975fefdbd9e7136b63353a8f74dda11251c04aa88f9e984e0f806bda8dd4e210cb63433b580dc08948fc905a2ed5da6')
+
+# https://www.kernel.org/pub/linux/kernel/v7.x/sha256sums.asc
+sha256sums=('b4c5dfbe51a364a6c7f03869200f88c8e1f77403539005f14b7fc6bc91b8d8ba'
+            'SKIP'
+            '6d7ea5afdf3b646e492363f072481ce067cd663e2d510cdfe12e623db89f251a'
+            'SKIP')
+sha256sums+=("30b9a6b4697fa48e51dc0e493d0b72ce5da2f5d26d56d72da68990f2f6fd3751" "0cf0b9db9146a33d1e5f7008139d3c235d68cc95bd286d274ead7787309638c5" "9b91eb267a8ef7359bb3c6bfd58458afb43aeca2a78a4182fb7e9b68e6462fe6" "681b6e1978ab555102bd6b000e2816e16681aa746b7a2b8ea6b0662099a8f29f" "8a58300aef7ca94f42b6a9181052d1f14f81257aa1ec33575b52ea09dd3255fd" "af6b6c27be07a18e47c529c278205916a38e1a66b13faf37456e3598df57cae5")
+
+export KBUILD_BUILD_HOST=archlinux
+export KBUILD_BUILD_USER=$pkgbase
+export KBUILD_BUILD_TIMESTAMP="$(date -Ru${SOURCE_DATE_EPOCH:+d @$SOURCE_DATE_EPOCH})"
+
+# NANOOS_PATCHY_V3_LOCAL_TOOLS_BEGIN
+source+=("nanoos-kernel-secureboot" "nanoos-kernel-secureboot.hook" "nanoos-module-keygen" "nanoos-kernel-signing-check" "secureboot.conf.example")
+b2sums+=("2186d0a14d352eb707d4179d867595d1ebab3fa9b37903d7089b437a51faa603e373265ab09c0ec9e75dc1902361ef2ca48556fe20700f8c3d7494feecbf2539" "979a23e80d6d2b51f7bd611db66d0f87ae6b9b07306992c5bd4a27b23656fe0e76358cee814958a3d85db22caa72e9dd097e6e44e3e82bfece4ec6859502e2f9" "7a776cf55457785547e7e302977808ec8bcc825abd51f41cd2ff10ae12e73d785b6c7c012ffe6adb0fd483742a5fc90781499496185e063f81614deaa6212235" "4913c5bb2b0797d143f83e7d6f0f46a6325d6462892e9d53ed58f69817ffc09e888578f79885617966d6efcf4561caf2aa3df45f0cc8a036c87ead57b95d8158" "b018b895fe90b696403c6d41faf72038195d95faf719d61a48d34a5ec651e8918cfdcd55f07a59ef861656151812db98c075b301d1863e7828997c28fe52668c")
+makedepends+=('openssl')
+optdepends+=('sbctl: signing and managing EFI boot images')
+optdepends+=('sbsigntools: inspecting EFI signatures')
+
+optdepends+=('libarchive: verifying packaged kernel module signatures')
+makedepends+=('kmod')
+source+=("nanoos-nanosched-burst-v4.patch")
+b2sums+=("92fba619140567d36022909433fa8df83124d6b8de983550f7c55bbb7e9f29202dd079b963a3a6a66795661d0aa29211bcb8a81e1416500f96cd236b12474e9b")
+# NanoSched v5 (2026-11-22): live burst penalty, burst-aware wakeup preemption,
+# hog slice-protection cap, runtime sysctls /proc/sys/kernel/nanosched_*.
+source+=("nanoos-nanosched-v5.patch")
+sha256sums+=("01bd3cf9a6dfca11ac1e94c9f96e7fee48906016f8ebcf0dc6f99488e454cf4f")
+b2sums+=("c343c1d83e30a93d06a562678f05bdb5533d8806aab2760bd7f70436b4208ce529a6c3d3f572bf3a54e7a9dbb3f53a6bc4fe97529019c5c19c0f2d5eb663d724")
+
+# NVIDIA open kernel modules built with this kernel and signed by its build
+# key (like CachyOS' linux-cachyos-nvidia-open). They load under
+# lockdown=integrity without enrolling a DKMS key, which Easy Anti-Cheat
+# Linux v2 needs (nanoos-eac switches NVIDIA systems to this package).
+# _nvver must equal Arch's nvidia-utils; rebuild when nvidia-utils changes.
+_nvver=620.85.02
+_nvsrc=NVIDIA-kernel-module-source-${_nvver}
+source+=("https://download.nvidia.com/XFree86/NVIDIA-kernel-module-source/${_nvsrc}.tar.xz")
+sha256sums+=("536c6c2d7c85c18b6c763f35a4e8070713b39b45cd5d0c911613b1985f9bd9b8")
+b2sums+=("485afc639ad2ea8d28c31e3aed68377789d312cbc62dd0ded2a10bde92767c34bc9c0cddd129b16f28a2035464290fc20f9b0790e002cb65fe851db95c958a2c")
+
+# NANOOS_PATCHY_V3_LOCAL_TOOLS_END
+prepare() {
+  cd $_srcname
+
+  echo "Setting version..."
+  echo "-$pkgrel" > localversion.10-pkgrel
+  echo "-$pkgbase" > localversion.20-pkgname
+
+  local src
+  for src in "${source[@]}"; do
+    src="${src%%::*}"
+    src="${src##*/}"
+    src="${src%.zst}"
+    [[ $src = *.patch ]] || continue
+    echo "Applying patch $src..."
+    patch -Np1 < "../$src"
+  done
+
+  echo "Setting config..."
+  cp ../config.$CARCH .config
+  scripts/config --disable FORTIFY_KUNIT_TEST
+  scripts/config --disable LTO_NONE --enable LTO_CLANG --enable LTO_CLANG_THIN --enable AUTOFDO_CLANG --disable DRM_GUD --enable BPF --enable BPF_SYSCALL --enable BPF_JIT --enable BPF_JIT_ALWAYS_ON --enable BPF_JIT_DEFAULT_ON --enable DEBUG_INFO_BTF --enable SCHED_CLASS_EXT
+# NANOOS_SECUREBOOT_FOUNDATION_BEGIN
+    # These options provide Secure Boot/EAC prerequisites; they do NOT sign or trust artifacts.
+    scripts/config --enable CONFIG_SECURITY
+    scripts/config --enable CONFIG_SECURITY_LOCKDOWN_LSM
+    scripts/config --enable CONFIG_BPF
+    scripts/config --enable CONFIG_BPF_SYSCALL
+    scripts/config --enable CONFIG_BPF_JIT
+    scripts/config --enable CONFIG_BPF_LSM
+    scripts/config --enable CONFIG_DEBUG_INFO_BTF
+    scripts/config --enable CONFIG_DEBUG_INFO_BTF_MODULES
+    scripts/config --enable CONFIG_IOMMU_SUPPORT
+    scripts/config --enable CONFIG_AMD_IOMMU
+    scripts/config --enable CONFIG_INTEL_IOMMU
+    scripts/config --enable CONFIG_TCG_TPM
+    scripts/config --enable CONFIG_TCG_CRB
+    scripts/config --enable CONFIG_TCG_TIS
+    scripts/config --enable CONFIG_EFI
+    scripts/config --enable CONFIG_EFI_STUB
+    scripts/config --enable CONFIG_MODULE_SIG
+        scripts/config --disable KEXEC_HANDOVER
+    scripts/config --enable KEXEC
+    scripts/config --disable KEXEC_FILE
+# NANOOS_SECUREBOOT_FOUNDATION_END
+    # NANOOS_PATCHY_V3_PRE_CONFIG_BEGIN
+
+  # Stability: transparent huge pages only for programs that ask for them
+  # (madvise, the Arch/CachyOS default). "always" can add memory use and
+  # compaction stalls for no guaranteed gain.
+  scripts/config --disable TRANSPARENT_HUGEPAGE_ALWAYS --enable TRANSPARENT_HUGEPAGE_MADVISE
+
+  # Generic remains the portable release default.
+  case "${NANOOS_CPU_TARGET}" in
+    generic)
+      scripts/config --disable X86_NATIVE_CPU
+      ;;
+    native)
+      scripts/config --enable X86_NATIVE_CPU
+      ;;
+    zen)
+      # Baseline v3 (every Zen 4/5 has it); KCFLAGS adds znver4/znver5.
+      scripts/config --disable X86_NATIVE_CPU --set-val X86_64_VERSION 3
+      ;;
+    v4|zen5)
+      # Kconfig only goes up to level 3; KCFLAGS raises it (x86-64-v4 / znver5).
+      scripts/config --disable X86_NATIVE_CPU --set-val X86_64_VERSION 3
+      ;;
+    *)
+      printf '%s\n' 'ERROR: NANOOS_CPU_TARGET must be generic, native, zen, zen5 or v4.' >&2
+      return 1
+      ;;
+  esac
+
+  # BORE is a conditional EEVDF enhancement, not the default build.
+  case "${NANOOS_SCHEDULER}" in
+    eevdf)
+      scripts/config --disable SCHED_BORE
+      ;;
+    bore)
+      if [[ "${NANOOS_PATCHY_V3_BORE_AVAILABLE}" != "1" ]]; then
+        printf '%s\n' 'ERROR: BORE patch did not pass the source compatibility test.' >&2
+        return 1
+      fi
+      scripts/config --enable SCHED_BORE
+      ;;
+    *)
+      printf '%s\n' 'ERROR: NANOOS_SCHEDULER must be eevdf or bore.' >&2
+      return 1
+      ;;
+  esac
+
+  # Propeller uses a separate profile round on top of AutoFDO.
+  case "${NANOOS_PROPELLER_MODE}" in
+    off)
+      scripts/config --disable PROPELLER_CLANG
+      ;;
+    metadata|profiled)
+      if ! grep -Rqs --include='Kconfig*' '^config PROPELLER_CLANG$' arch; then
+        printf '%s\n' 'ERROR: CONFIG_PROPELLER_CLANG is unavailable in this source.' >&2
+        return 1
+      fi
+
+      nanoos_clang_major="$(clang --version 2>/dev/null | sed -nE '1s/.*version ([0-9]+).*/\1/p')"
+      nanoos_lld_major="$(ld.lld --version 2>/dev/null | sed -nE '1s/.*LLD ([0-9]+).*/\1/p')"
+
+      if [[ ! "${nanoos_clang_major}" =~ ^[0-9]+$ ]] || (( nanoos_clang_major < 19 )); then
+        printf 'ERROR: Propeller needs Clang 19 or newer; found %s.\n' "${nanoos_clang_major:-unknown}" >&2
+        return 1
+      fi
+
+      if [[ ! "${nanoos_lld_major}" =~ ^[0-9]+$ ]] || (( nanoos_lld_major < 19 )); then
+        printf 'ERROR: Propeller needs LLD 19 or newer; found %s.\n' "${nanoos_lld_major:-unknown}" >&2
+        return 1
+      fi
+
+      if [[ -z "${NANOOS_AUTOFDO_PROFILE:-}" || ! -s "${NANOOS_AUTOFDO_PROFILE}" ]]; then
+        printf '%s\n' 'ERROR: Propeller requires a non-empty NANOOS_AUTOFDO_PROFILE.' >&2
+        return 1
+      fi
+
+      if [[ "${NANOOS_AUTOFDO_PROFILE}" != /* ]]; then
+        printf '%s\n' 'ERROR: NANOOS_AUTOFDO_PROFILE must be an absolute path.' >&2
+        return 1
+      fi
+
+      scripts/config --enable AUTOFDO_CLANG
+      scripts/config --enable PROPELLER_CLANG
+      ;;
+
+    *)
+      printf '%s\n' 'ERROR: Propeller mode must be off, metadata, or profiled.' >&2
+      return 1
+      ;;
+  esac
+
+  if [[ "${NANOOS_PROPELLER_MODE}" == "profiled" ]]; then
+    if [[ "${NANOOS_PROPELLER_PROFILE_PREFIX}" != /* ]]; then
+      printf '%s\n' 'ERROR: NANOOS_PROPELLER_PROFILE_PREFIX must be absolute.' >&2
+      return 1
+    fi
+
+    if [[ "${NANOOS_PROPELLER_PROFILE_PREFIX}" == *[[:space:]]* ]]; then
+      printf '%s\n' 'ERROR: Propeller profile prefix cannot contain whitespace.' >&2
+      return 1
+    fi
+
+    if [[ ! -s "${NANOOS_PROPELLER_PROFILE_PREFIX}_cc_profile.txt" ||
+          ! -s "${NANOOS_PROPELLER_PROFILE_PREFIX}_ld_profile.txt" ]]; then
+      printf '%s\n' 'ERROR: Both Propeller profile files are required.' >&2
+      return 1
+    fi
+  fi
+
+  # Balanced hardening. Unsupported options are reported after olddefconfig.
+  case "${NANOOS_HARDENING_MODE}" in
+    balanced)
+      scripts/config --enable HARDENED_USERCOPY
+      scripts/config --enable STRICT_KERNEL_RWX
+      scripts/config --enable STRICT_MODULE_RWX
+      scripts/config --enable STACKPROTECTOR_STRONG
+      scripts/config --enable RANDOMIZE_KSTACK_OFFSET_DEFAULT
+      ;;
+    off)
+      :
+      ;;
+    *)
+      printf '%s\n' 'ERROR: NANOOS_HARDENING_MODE must be balanced or off.' >&2
+      return 1
+      ;;
+  esac
+
+  # Module signing: sign in-tree modules with SHA-512.
+  # The kernel's default generated key is used unless a local PEM is supplied.
+  scripts/config --enable MODULE_SIG
+  scripts/config --enable MODULE_SIG_ALL
+  scripts/config --enable MODULE_SIG_SHA512
+  scripts/config --enable SYSTEM_TRUSTED_KEYRING
+  scripts/config --enable SYSTEM_BLACKLIST_KEYRING
+  scripts/config --enable SYSTEM_REVOCATION_LIST
+  scripts/config --disable MODULE_SIG_FORCE
+
+  if [[ -n "${NANOOS_MODULE_SIGNING_KEY}" ]]; then
+    if [[ "${NANOOS_MODULE_SIGNING_KEY}" != /* ||
+          "${NANOOS_MODULE_SIGNING_KEY}" == *[[:space:]]* ]]; then
+      printf '%s\n' 'ERROR: NANOOS_MODULE_SIGNING_KEY must be an absolute path without whitespace.' >&2
+      return 1
+    fi
+
+    if [[ ! -r "${NANOOS_MODULE_SIGNING_KEY}" ]]; then
+      printf '%s\n' 'ERROR: Module signing PEM cannot be read.' >&2
+      return 1
+    fi
+
+    if ! grep -Eq -- '-----BEGIN .*PRIVATE KEY-----' "${NANOOS_MODULE_SIGNING_KEY}" ||
+       ! grep -q -- '-----BEGIN CERTIFICATE-----' "${NANOOS_MODULE_SIGNING_KEY}"; then
+      printf '%s\n' 'ERROR: Signing PEM must contain both a private key and its certificate.' >&2
+      return 1
+    fi
+
+    openssl pkey -in "${NANOOS_MODULE_SIGNING_KEY}" -noout -check >/dev/null ||
+      return 1
+    openssl x509 -in "${NANOOS_MODULE_SIGNING_KEY}" -noout >/dev/null ||
+      return 1
+
+    scripts/config --set-str MODULE_SIG_KEY "${NANOOS_MODULE_SIGNING_KEY}"
+  else
+    scripts/config --set-str MODULE_SIG_KEY "certs/signing_key.pem"
+  fi
+
+  if [[ "${NANOOS_REQUIRE_MODULE_SIG_FORCE}" == "1" ]]; then
+    if [[ -z "${NANOOS_MODULE_SIGNING_KEY}" ]]; then
+      printf '%s\n' 'ERROR: Strict module-signature enforcement requires a persistent external signing key.' >&2
+      return 1
+    fi
+    scripts/config --enable MODULE_SIG_FORCE
+  elif [[ "${NANOOS_REQUIRE_MODULE_SIG_FORCE}" != "0" ]]; then
+    printf '%s\n' 'ERROR: NANOOS_REQUIRE_MODULE_SIG_FORCE must be 0 or 1.' >&2
+    return 1
+  fi
+
+    # NANOOS_NATIVE_LATENCY_V1_BEGIN
+  scripts/config --enable NANOOS_SCHED
+  scripts/config --set-val NANOOS_SCHED_BASE_SLICE_NS 350000
+  # NANOOS_NATIVE_LATENCY_V1_END
+
+  # NANOOS_BURST_V4_CONFIG_BEGIN
+  scripts/config --enable CONFIG_NANOOS_SCHED_BURST
+  scripts/config --set-val CONFIG_NANOOS_SCHED_BURST_OFFSET 22
+  scripts/config --set-val CONFIG_NANOOS_SCHED_BURST_SCALE 1536
+  scripts/config --set-val CONFIG_NANOOS_SCHED_BURST_SMOOTHNESS 1
+  # NANOOS_BURST_V4_CONFIG_END
+
+  # NANOOS_PATCHY_V3_PRE_CONFIG_END
+
+  # NANOOS_PERF_TWEAKS_V1_BEGIN (NanoOS 2.0, safe on every x86-64 PC)
+  # No zeroing of every allocation (init_on_alloc=1 turns it back on).
+  scripts/config --disable INIT_ON_ALLOC_DEFAULT_ON
+  # Kernel background work runs on the best CPU, not the most frugal one.
+  scripts/config --disable WQ_POWER_EFFICIENT_DEFAULT
+  # TCP BBR + fq built in and default from the first packet.
+  scripts/config --enable TCP_CONG_BBR --enable NET_SCH_FQ --enable NET_SCH_DEFAULT
+  scripts/config --disable DEFAULT_CUBIC --enable DEFAULT_BBR --set-str DEFAULT_TCP_CONG bbr
+  scripts/config --disable DEFAULT_FQ_CODEL --enable DEFAULT_FQ
+  # NANOOS_PERF_TWEAKS_V1_END
+
+  make olddefconfig
+
+  for option in \
+    '# CONFIG_INIT_ON_ALLOC_DEFAULT_ON is not set' \
+    '# CONFIG_WQ_POWER_EFFICIENT_DEFAULT is not set' \
+    CONFIG_TCP_CONG_BBR=y CONFIG_NET_SCH_FQ=y CONFIG_DEFAULT_BBR=y CONFIG_DEFAULT_FQ=y; do
+    if ! grep -qx -- "$option" .config; then
+      printf 'ERROR: NanoOS performance setting missing: %s\n' "$option" >&2
+      return 1
+    fi
+  done
+
+  
+  # NANOOS_PATCHY_V3_POST_CONFIG_BEGIN
+
+  nanoos_require_config() {
+    if ! grep -qx "$1" .config; then
+      printf 'ERROR: required kernel setting missing: %s\n' "$1" >&2
+      return 1
+    fi
+  }
+
+  for option in \
+    CONFIG_EFI=y \
+    CONFIG_EFI_STUB=y \
+    CONFIG_SECURITY=y \
+    CONFIG_SECURITY_LOCKDOWN_LSM=y \
+    CONFIG_MODULE_SIG=y \
+    CONFIG_MODULE_SIG_ALL=y \
+    CONFIG_MODULE_SIG_SHA512=y \
+    CONFIG_SYSTEM_TRUSTED_KEYRING=y; do
+    nanoos_require_config "$option" || return 1
+  done
+
+  if [[ "${NANOOS_REQUIRE_MODULE_SIG_FORCE}" == "1" ]]; then
+    nanoos_require_config 'CONFIG_MODULE_SIG_FORCE=y' || return 1
+  elif grep -qx 'CONFIG_MODULE_SIG_FORCE=y' .config; then
+    printf '%s\n' 'ERROR: MODULE_SIG_FORCE unexpectedly enabled.' >&2
+    return 1
+  fi
+
+  if [[ -n "${NANOOS_MODULE_SIGNING_KEY}" ]]; then
+    nanoos_require_config "CONFIG_MODULE_SIG_KEY=\"${NANOOS_MODULE_SIGNING_KEY}\"" || return 1
+  fi
+
+  case "${NANOOS_SCHEDULER}" in
+    eevdf)
+      if grep -qx 'CONFIG_SCHED_BORE=y' .config; then
+        printf '%s\n' 'ERROR: BORE enabled in EEVDF build.' >&2
+        return 1
+      fi
+      ;;
+    bore)
+      nanoos_require_config 'CONFIG_SCHED_BORE=y' || return 1
+      ;;
+  esac
+
+  case "${NANOOS_PROPELLER_MODE}" in
+    off)
+      if grep -qx 'CONFIG_PROPELLER_CLANG=y' .config; then
+        printf '%s\n' 'ERROR: Propeller unexpectedly enabled.' >&2
+        return 1
+      fi
+      ;;
+    metadata|profiled)
+      nanoos_require_config 'CONFIG_AUTOFDO_CLANG=y' || return 1
+      nanoos_require_config 'CONFIG_PROPELLER_CLANG=y' || return 1
+      ;;
+  esac
+
+  case "${NANOOS_CPU_TARGET}" in
+    generic)
+      if grep -qx 'CONFIG_X86_NATIVE_CPU=y' .config; then
+        printf '%s\n' 'ERROR: Native CPU targeting unexpectedly enabled.' >&2
+        return 1
+      fi
+      ;;
+    native)
+      nanoos_require_config 'CONFIG_X86_NATIVE_CPU=y' || return 1
+      ;;
+    zen|zen5|v4)
+      nanoos_require_config 'CONFIG_X86_64_VERSION=3' || return 1
+      ;;
+  esac
+
+  nanoos_require_config 'CONFIG_NANOOS_SCHED=y' || return 1
+  nanoos_require_config 'CONFIG_TRANSPARENT_HUGEPAGE_MADVISE=y' || return 1
+  nanoos_require_config 'CONFIG_NANOOS_SCHED_BASE_SLICE_NS=350000' || return 1
+
+  for option in HARDENED_USERCOPY STRICT_KERNEL_RWX STRICT_MODULE_RWX STACKPROTECTOR_STRONG RANDOMIZE_KSTACK_OFFSET_DEFAULT; do
+    if grep -qx "CONFIG_${option}=y" .config; then
+      printf '[HARDENING] enabled: CONFIG_%s\n' "$option"
+    else
+      printf '[HARDENING] dependency-disabled or unavailable: CONFIG_%s\n' "$option"
+    fi
+  done
+
+  if grep -qx 'CONFIG_MODULE_SIG_ALL=y' .config; then
+    printf '%s\n' '[SIGNING] Automatic in-tree module signing enabled.'
+  fi
+
+  if grep -qx 'CONFIG_MODULE_SIG_FORCE=y' .config; then
+    printf '%s\n' '[SIGNING] Strict module verification enabled.'
+  else
+    printf '%s\n' '[SIGNING] Permissive module loading retained.'
+  fi
+
+  
+  nanoos_require_config 'CONFIG_NANOOS_SCHED_BURST=y' || return 1
+  nanoos_require_config 'CONFIG_NANOOS_SCHED_BURST_OFFSET=22' || return 1
+  nanoos_require_config 'CONFIG_NANOOS_SCHED_BURST_SCALE=1536' || return 1
+  nanoos_require_config 'CONFIG_NANOOS_SCHED_BURST_SMOOTHNESS=1' || return 1
+
+  # NANOOS_PATCHY_V3_POST_CONFIG_END
+  # NANOOS_SECUREBOOT_KEXEC_VERIFY_BEGIN
+  if ! grep -qx 'CONFIG_KEXEC=y' .config; then
+    printf '%s\n' 'ERROR: CONFIG_KEXEC is required.' >&2
+    return 1
+  fi
+
+  for option in KEXEC_FILE KEXEC_HANDOVER; do
+    if grep -Eq "^CONFIG_${option}=[ym]" .config; then
+      printf 'ERROR: CONFIG_%s must remain disabled.\n' "$option" >&2
+      return 1
+    fi
+  done
+# NANOOS_SECUREBOOT_KEXEC_VERIFY_END
+  # NanoOS sched_ext verification
+  for option in BPF BPF_SYSCALL BPF_JIT BPF_JIT_ALWAYS_ON BPF_JIT_DEFAULT_ON DEBUG_INFO_BTF SCHED_CLASS_EXT LTO_CLANG_THIN AUTOFDO_CLANG FORTIFY_SOURCE SECURITY SECURITY_LOCKDOWN_LSM BPF_LSM DEBUG_INFO_BTF_MODULES IOMMU_SUPPORT TCG_TPM EFI EFI_STUB MODULE_SIG; do
+    if ! grep -qx "CONFIG_${option}=y" .config; then
+      printf 'ERROR: required kernel option CONFIG_%s=y is missing.\n' "$option" >&2
+      return 1
+    fi
+  done
+  # DRM_GUD verification for this experimental build
+  if grep -Eq '^CONFIG_DRM_GUD=(y|m)$' .config; then
+    printf '%s\n' 'ERROR: DRM_GUD remains enabled.' >&2
+    return 1
+  fi
+  # FORTIFY_KUNIT_TEST verification for the LTO build
+  if grep -qx 'CONFIG_FORTIFY_KUNIT_TEST=y' .config; then
+    printf '%s\n' 'ERROR: CONFIG_FORTIFY_KUNIT_TEST remains enabled.' >&2
+    return 1
+  fi
+  # AutoFDO profile-stage verification
+  if ! grep -qx 'CONFIG_AUTOFDO_CLANG=y' .config; then
+    printf '%s\n' 'ERROR: Kconfig/toolchain rejected AutoFDO.' >&2
+    return 1
+  fi
+  # ThinLTO verification
+  if ! grep -qx 'CONFIG_LTO_CLANG_THIN=y' .config; then
+    printf '%s\n' 'ERROR: kernel configuration/toolchain rejected ThinLTO.' >&2
+    return 1
+  fi
+  diff -u ../config.$CARCH .config || :
+
+  make -s kernelrelease > version
+  echo "Prepared $pkgbase version $(<version)"
+}
+
+build() {
+    # NANOOS_PATCHY_V3_BUILD_BEGIN
+  case "${NANOOS_PROPELLER_MODE}" in
+    profiled)
+      export CLANG_PROPELLER_PROFILE_PREFIX="${NANOOS_PROPELLER_PROFILE_PREFIX}"
+      ;;
+    *)
+      unset CLANG_PROPELLER_PROFILE_PREFIX || true
+      ;;
+  esac
+  # NANOOS_PATCHY_V3_BUILD_END
+  cd $_srcname
+
+  # Zen kernel: compiler flags come after the kernel's own -march, so they win.
+  if [[ ${NANOOS_CPU_TARGET} == zen ]]; then
+    export KCFLAGS="-march=znver4 -mtune=znver5"
+    printf 'Building for AMD Zen 4/Zen 5: %s\n' "$KCFLAGS"
+  elif [[ ${NANOOS_CPU_TARGET} == zen5 ]]; then
+    export KCFLAGS="-march=znver5 -mtune=znver5"
+    printf 'Building for AMD Zen 5: %s\n' "$KCFLAGS"
+  elif [[ ${NANOOS_CPU_TARGET} == v4 ]]; then
+    export KCFLAGS="-march=x86-64-v4 -mtune=generic"
+    printf 'Building for x86-64-v4 (AVX-512 CPUs): %s\n' "$KCFLAGS"
+  fi
+
+
+  if [[ -n ${NANOOS_AUTOFDO_PROFILE:-} ]]; then
+    if [[ "$NANOOS_AUTOFDO_PROFILE" != /* ]]; then
+      printf '%s\n' 'ERROR: NANOOS_AUTOFDO_PROFILE must be an absolute path.' >&2
+      return 1
+    fi
+    if [[ ! -s "$NANOOS_AUTOFDO_PROFILE" ]]; then
+      printf 'ERROR: AutoFDO profile is missing or empty: %s\n' "$NANOOS_AUTOFDO_PROFILE" >&2
+      return 1
+    fi
+    printf 'Building NanoOS kernel with AutoFDO profile: %s\n' "$NANOOS_AUTOFDO_PROFILE"
+    make CLANG_AUTOFDO_PROFILE="$NANOOS_AUTOFDO_PROFILE" all
+  else
+    printf '%s\n' 'Building NanoOS kernel without an AutoFDO profile.'
+    make all
+  fi
+  make -C tools/bpf/bpftool vmlinux.h feature-clang-bpf-co-re=1
+
+  echo "Building NVIDIA open kernel modules ${_nvver}..."
+  # makepkg's CFLAGS/LDFLAGS (-Wl,..., -flto=auto) are for userspace; NVIDIA's
+  # Makefile would hand them to ld.lld directly.
+  # The kernel is Clang + ThinLTO: its modules are LLVM bitcode, so NVIDIA's
+  # "ld -r" steps need ld.lld (GNU ld cannot read them) and the same clang.
+  # Clean tree first: objects from a run with makepkg's -flto must not survive.
+  local nvmake=(make -C "$srcdir/$_nvsrc" SYSSRC="$srcdir/$_srcname" SYSOUT="$srcdir/$_srcname"
+                CC=clang CXX=clang++ LD=ld.lld LLVM=1)
+  env -u CFLAGS -u CXXFLAGS -u LDFLAGS -u LTOFLAGS "${nvmake[@]}" clean
+  env -u CFLAGS -u CXXFLAGS -u LDFLAGS -u LTOFLAGS "${nvmake[@]}" modules
+}
+
+_package() {
+  # The Secure Boot helpers are shared: only the generic package ships them,
+  # so the generic and Zen kernels can be installed side by side.
+  if [[ $pkgbase == nanoos-gaming ]]; then
+  install -Dm755 "$srcdir/nanoos-kernel-secureboot" "$pkgdir/usr/bin/nanoos-kernel-secureboot"
+  install -Dm644 "$srcdir/nanoos-kernel-secureboot.hook" "$pkgdir/usr/share/libalpm/hooks/nanoos-kernel-secureboot.hook"
+  # NANOOS_PATCHY_V4_INSTALL_BEGIN
+  install -Dm755 "$srcdir/nanoos-module-keygen" "$pkgdir/usr/bin/nanoos-module-keygen"
+  install -Dm755 "$srcdir/nanoos-kernel-signing-check" "$pkgdir/usr/bin/nanoos-kernel-signing-check"
+  install -Dm644 "$srcdir/secureboot.conf.example" "$pkgdir/usr/share/doc/nanoos-gaming/secureboot.conf.example"
+  # NANOOS_PATCHY_V4_INSTALL_END
+  fi
+  pkgdesc="The $pkgdesc kernel and modules"
+  depends=(
+    coreutils
+    initramfs
+    kmod
+  )
+  optdepends=(
+    "$pkgbase-headers: headers and scripts for building modules"
+    'linux-firmware: firmware images needed for some devices'
+    'scx-scheds: to use sched-ext schedulers'
+    'wireless-regdb: to set the correct wireless channels of your country'
+  )
+  provides=(
+    KSMBD-MODULE
+    NTSYNC-MODULE
+    VHBA-MODULE
+    VIRTUALBOX-GUEST-MODULES
+    WIREGUARD-MODULE
+  )
+  replaces=("$_oldbase")
+  conflicts=("$_oldbase")
+
+  cd $_srcname
+  local modulesdir="$pkgdir/usr/lib/modules/$(<version)"
+
+  echo "Installing boot image..."
+  # systemd expects to find the kernel here to allow hibernation
+  # https://github.com/systemd/systemd/commit/edda44605f06a41fb86b7ab8128dcf99161d2344
+  install -Dm644 "$(make -s image_name)" "$modulesdir/vmlinuz"
+
+  # Used by mkinitcpio to name the kernel
+  echo "$pkgbase" | install -Dm644 /dev/stdin "$modulesdir/pkgbase"
+
+  echo "Installing modules..."
+  ZSTD_CLEVEL=19 make INSTALL_MOD_PATH="$pkgdir/usr" INSTALL_MOD_STRIP=1 \
+    DEPMOD=/doesnt/exist modules_install  # Suppress depmod
+  # NANOOS_PATCHY_V4_MODULE_CHECK_BEGIN
+  "$srcdir/nanoos-kernel-signing-check" --tree "$pkgdir/usr/lib/modules"
+  # NANOOS_PATCHY_V4_MODULE_CHECK_END
+
+  # remove build link
+  rm "$modulesdir"/build
+}
+
+_package-headers() {
+  pkgdesc="Headers and scripts for building modules for the $pkgdesc kernel"
+  replaces=("$_oldbase-headers")
+  conflicts=("$_oldbase-headers")
+  depends=(
+    binutils
+    glibc
+    libelf
+    libgcc
+    openssl
+    pahole
+    xxhash
+    zlib
+    zstd
+  )
+  provides=(LINUX-HEADERS)
+
+  cd $_srcname
+  local builddir="$pkgdir/usr/lib/modules/$(<version)/build"
+
+  local karch
+  case $CARCH in
+    x86_64) karch=x86 ;;
+    *) echo "Unknown CARCH $CARCH"; exit 1 ;;
+  esac
+
+  echo "Installing build files..."
+  install -Dt "$builddir" -m644 .config Makefile Module.symvers System.map \
+    localversion.* version vmlinux tools/bpf/bpftool/vmlinux.h
+  install -Dt "$builddir/kernel" -m644 kernel/Makefile
+  install -Dt "$builddir/arch/$karch" -m644 arch/$karch/Makefile
+  cp -t "$builddir" -a scripts
+  ln -srt "$builddir" "$builddir/scripts/gdb/vmlinux-gdb.py"
+
+  if [[ $(scripts/config -s CONFIG_HAVE_STACK_VALIDATION) = y ]]; then
+    install -Dt "$builddir/tools/objtool" tools/objtool/objtool
+  fi
+
+  if [[ $(scripts/config -s CONFIG_DEBUG_INFO_BTF_MODULES) = y ]]; then
+    install -Dt "$builddir/tools/bpf/resolve_btfids" tools/bpf/resolve_btfids/resolve_btfids
+  fi
+
+  echo "Installing headers..."
+  cp -t "$builddir" -a include
+  cp -t "$builddir/arch/$karch" -a arch/$karch/include
+  install -Dt "$builddir/arch/$karch/kernel" -m644 arch/$karch/kernel/asm-offsets.s
+
+  install -Dt "$builddir/drivers/md" -m644 drivers/md/*.h
+  install -Dt "$builddir/net/mac80211" -m644 net/mac80211/*.h
+
+  # https://bugs.archlinux.org/task/13146
+  install -Dt "$builddir/drivers/media/i2c" -m644 drivers/media/i2c/msp3400-driver.h
+
+  # https://bugs.archlinux.org/task/20402
+  install -Dt "$builddir/drivers/media/usb/dvb-usb" -m644 drivers/media/usb/dvb-usb/*.h
+  install -Dt "$builddir/drivers/media/dvb-frontends" -m644 drivers/media/dvb-frontends/*.h
+  install -Dt "$builddir/drivers/media/tuners" -m644 drivers/media/tuners/*.h
+
+  # https://bugs.archlinux.org/task/71392
+  install -Dt "$builddir/drivers/iio/common/hid-sensors" -m644 drivers/iio/common/hid-sensors/*.h
+
+  echo "Installing KConfig files..."
+  find . -name 'Kconfig*' -exec install -Dm644 {} "$builddir/{}" \;
+
+  if [[ $(scripts/config -s CONFIG_RUST) = y ]]; then
+    echo "Installing Rust files..."
+    install -Dt "$builddir/rust" -m644 rust/*.rmeta
+    install -Dt "$builddir/rust" rust/*.so
+  fi
+
+  echo "Installing unstripped VDSO..."
+  make INSTALL_MOD_PATH="$pkgdir/usr" vdso_install \
+    link=  # Suppress build-id symlinks
+
+  echo "Removing unneeded architectures..."
+  local arch
+  for arch in "$builddir"/arch/*/; do
+    [[ $arch = */$karch/ ]] && continue
+    echo "Removing $(basename "$arch")"
+    rm -r "$arch"
+  done
+
+  echo "Removing documentation..."
+  rm -r "$builddir/Documentation"
+
+  echo "Removing broken symlinks..."
+  find -L "$builddir" -type l -printf 'Removing %P\n' -delete
+
+  echo "Removing loose objects..."
+  find "$builddir" -type f -name '*.o' -printf 'Removing %P\n' -delete
+
+  echo "Stripping build tools..."
+  local file
+  while read -rd '' file; do
+    case "$(file -Sib "$file")" in
+      application/x-sharedlib\;*)      # Libraries (.so)
+        strip -v $STRIP_SHARED "$file" ;;
+      application/x-archive\;*)        # Libraries (.a)
+        strip -v $STRIP_STATIC "$file" ;;
+      application/x-executable\;*)     # Binaries
+        strip -v $STRIP_BINARIES "$file" ;;
+      application/x-pie-executable\;*) # Relocatable binaries
+        strip -v $STRIP_SHARED "$file" ;;
+    esac
+  done < <(find "$builddir" -type f -perm -u+x ! -name vmlinux -print0)
+
+  echo "Stripping vmlinux..."
+  strip -v $STRIP_STATIC "$builddir/vmlinux"
+
+  echo "Adding symlink..."
+  mkdir -p "$pkgdir/usr/src"
+  ln -sr "$builddir" "$pkgdir/usr/src/$pkgbase"
+}
+
+_package-docs() {
+  pkgdesc="Documentation for the $pkgdesc kernel"
+
+  cd $_srcname
+  local builddir="$pkgdir/usr/lib/modules/$(<version)/build"
+
+  echo "Installing documentation..."
+  local src dst
+  while read -rd '' src; do
+    dst="${src#Documentation/}"
+    dst="$builddir/Documentation/${dst#output/}"
+    install -Dm644 "$src" "$dst"
+  done < <(
+    find Documentation \( -name '.*' -o -name __pycache__ \) -prune \
+      -o \! -type d -print0
+  )
+
+  echo "Adding symlink..."
+  mkdir -p "$pkgdir/usr/share/doc"
+  ln -sr "$builddir/Documentation" "$pkgdir/usr/share/doc/$pkgbase"
+}
+
+_package-nvidia-open() {
+  pkgdesc="NVIDIA open kernel modules ${_nvver} for the $pkgdesc kernel (signed, works under lockdown)"
+  depends=("$pkgbase=${pkgver}-${pkgrel}" "nvidia-utils=${_nvver}" 'libglvnd')
+  replaces=("$_oldbase-nvidia-open")
+  conflicts=("$_oldbase-nvidia-open")
+  provides=(NVIDIA-MODULE "nvidia-open=${_nvver}")
+  license=('MIT OR GPL-2.0-only')
+
+  cd $_srcname
+  # Kbuild strips, signs (CONFIG_MODULE_SIG_ALL, this build's key) and
+  # compresses external modules the same way as the kernel's own.
+  ZSTD_CLEVEL=19 make INSTALL_MOD_PATH="$pkgdir/usr" INSTALL_MOD_DIR=extramodules \
+    INSTALL_MOD_STRIP=1 DEPMOD=/doesnt/exist M="$srcdir/$_nvsrc/kernel-open" modules_install
+  rm -f "$pkgdir"/usr/lib/modules/*/modules.*
+  "$srcdir/nanoos-kernel-signing-check" --tree "$pkgdir/usr/lib/modules"
+  install -Dm644 "$srcdir/$_nvsrc/COPYING" "$pkgdir/usr/share/licenses/$pkgname/COPYING"
+}
+
+pkgname=(
+  "$pkgbase"
+  "$pkgbase-headers"
+  "$pkgbase-nvidia-open"
+)
+for _p in "${pkgname[@]}"; do
+  eval "package_$_p() {
+    $(declare -f "_package${_p#$pkgbase}")
+    _package${_p#$pkgbase}
+  }"
+done
+
+# vim:set ts=8 sts=2 sw=2 et:

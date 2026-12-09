@@ -1,0 +1,17 @@
+# NanoOS Gaming Secure Boot configuration.
+#
+# Copy to:
+#   /etc/nanoos/secureboot.conf
+#
+# Ownership:
+#   root:root
+#
+# Permissions:
+#   0600
+#
+# First configure sbctl keys and firmware enrollment.
+# Keep automatic signing disabled until that is complete.
+
+NANOOS_SECUREBOOT_AUTO_SIGN=0
+
+NANOOS_KERNEL_IMAGE=/boot/vmlinuz-nanoos-gaming

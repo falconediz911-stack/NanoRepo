@@ -1,0 +1,10 @@
+[Trigger]
+Operation = Install
+Operation = Upgrade
+Type = Package
+Target = nanoos-gaming
+
+[Action]
+Description = Sign NanoOS Gaming kernel EFI image when Secure Boot auto-signing is enabled
+When = PostTransaction
+Exec = /usr/bin/nanoos-kernel-secureboot auto
