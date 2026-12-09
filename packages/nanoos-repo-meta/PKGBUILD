@@ -1,6 +1,6 @@
 # Maintainer: NanoOS Project
 pkgname=nanoos-repo-meta
-pkgver=2.4
+pkgver=2.5
 pkgrel=1
 pkgdesc="NanoOS package repositories (GitHub-hosted, signed) and repository signing key"
 arch=('any')
@@ -9,13 +9,15 @@ license=('GPL-2.0-only')
 depends=('pacman' 'nanoos-apps' 'nanoos-system')
 backup=('etc/pacman.d/nanoos-repos.conf')
 install=nanoos-repo-meta.install
-source=('nanoos-repos.conf' 'nanoos-repo-signing-2026.key')
-sha256sums=('SKIP' 'SKIP')
+source=('nanoos-repos.conf' 'nanoos-znver4.conf' 'nanoos-repo-signing-2026.key')
+sha256sums=('SKIP' 'SKIP' 'SKIP')
 
 _fingerprint=D35A46A77EDBFD4F069B71ACB329E36F597CD358
 
 package() {
     install -Dm644 nanoos-repos.conf "$pkgdir/etc/pacman.d/nanoos-repos.conf"
+    # Zen 4/5 only, placed above [core] by the install script.
+    install -Dm644 nanoos-znver4.conf "$pkgdir/usr/share/nanoos/nanoos-znver4.conf"
 
     # pacman-key --populate nanoos reads these three files.
     install -dm755 "$pkgdir/usr/share/pacman/keyrings"
@@ -24,7 +26,7 @@ package() {
     : > "$pkgdir/usr/share/pacman/keyrings/nanoos-revoked"
 
     install -Dm644 /dev/stdin "$pkgdir/usr/share/nanoos/repo-info.txt" <<INFO
-NanoOS repositories: nanoos (NanoOS apps and updates) and nanoos-gaming (kernels).
+NanoOS repositories: nanoos (NanoOS apps and updates), nanoos-gaming (kernels) and,\non AMD Zen 4/5, nanoos-gaming-znver4 (packages built for Zen 4/5, above [core]).
 [nanoinstall] is used by the NanoOS installer only.
 Hosted as signed GitHub release assets: $url/releases
 Configured in /etc/pacman.d/nanoos-repos.conf (included from /etc/pacman.conf).

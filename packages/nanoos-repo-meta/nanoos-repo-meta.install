@@ -8,5 +8,37 @@ _populate() {
         echo ":: Pacman keyring not initialised; run 'pacman-key --init && pacman-key --populate nanoos'."
     fi
 }
-post_install() { _populate; }
-post_upgrade() { _populate; }
+
+# The NanoOS repositories must be included from pacman.conf (end of file).
+_include_repos() {
+    local conf=/etc/pacman.conf line="Include = /etc/pacman.d/nanoos-repos.conf"
+    [ -f "$conf" ] || return 0
+    grep -qxF "$line" "$conf" || printf '\n%s\n' "$line" >> "$conf"
+}
+
+# AMD Zen 4/5 (AuthenticAMD with AVX-512 BF16, the installer's test): put
+# [nanoos-gaming-znver4] above [core], between NanoOS markers, once.
+_znver4() {
+    local conf=/etc/pacman.conf begin="# BEGIN nanoos-znver4" end="# END nanoos-znver4"
+    [ -f "$conf" ] || return 0
+    if grep -q AuthenticAMD /proc/cpuinfo 2>/dev/null && grep -qw avx512_bf16 /proc/cpuinfo 2>/dev/null; then
+        grep -qxF "$begin" "$conf" && return 0
+        awk -v begin="$begin" -v end="$end" -v src=/usr/share/nanoos/nanoos-znver4.conf '
+            !done && /^\[core\]/ {
+                print begin
+                while ((getline l < src) > 0) print l
+                print end
+                print ""
+                done = 1
+            }
+            { print }' "$conf" > "$conf.nanoos" && mv -f "$conf.nanoos" "$conf"
+        echo ":: NanoOS: Zen 4/5 CPU, the znver4 repository is enabled."
+    else
+        # Not Zen 4/5 (e.g. the disk moved to another PC): remove the section.
+        grep -qxF "$begin" "$conf" || return 0
+        sed -i "/^$begin\$/,/^$end\$/d" "$conf"
+    fi
+}
+
+post_install() { _populate; _include_repos; _znver4; }
+post_upgrade() { _populate; _include_repos; _znver4; }
