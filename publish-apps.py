@@ -34,6 +34,9 @@ if name == "nanoos-handheld":
     # The same files the NanoOS Handheld ISO ships, so ISO and repo agree.
     airootfs = Path.home() / "NanoOS-Handheld/nanoos-handheld/airootfs/usr/local"
     spec["sources"] = [airootfs / "nanoos-handheld-packages", airootfs / "nanoos-handheld-kernel"]
+elif name in ("nanoos-gaming-znver4", "nanoos-gaming-znver5"):
+    # Only the packages built for that CPU (staged separately).
+    spec["sources"] = [Path.home() / "NanoOS-Basic/NanoRepo" / ("out-packages-" + name.rsplit("-", 1)[1])]
 else:
     spec["sources"] = [Path.home() / "NanoOS-Basic/NanoRepo/out-packages"]
 nanorepo.OUT = Path.home() / "NanoOS-Basic/NanoRepo/out-repo"

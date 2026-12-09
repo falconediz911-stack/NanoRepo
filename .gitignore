@@ -4,3 +4,5 @@ pkg/
 /out-packages/
 /out-repo/
 __pycache__/
+/out-packages-znver4/
+/out-packages-znver5/
