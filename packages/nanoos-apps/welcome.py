@@ -283,10 +283,10 @@ class WelcomeWindow(NanoShell):
                  + (" (recommended for this CPU)" if zen and not cpu_is_zen5() else ""),
                  "NanoSched kernel built for AMD Zen 4 and Zen 5 (-march=znver4, "
                  "tuned for Zen 5). Only for Ryzen 7000/9000 and newer.",
-                 ["linux-nanoos-gaming-zen"]),
+                 ["nanoos-gaming-zen"]),
                 (NANOOS_KERNEL,
                  "NanoSched kernel for every x86-64 CPU (Intel and AMD).",
-                 ["linux-nanoos-gaming"]),
+                 ["nanoos-gaming"]),
             ]
             if not zen:
                 # Never offer a kernel this CPU cannot boot.
@@ -295,13 +295,13 @@ class WelcomeWindow(NanoShell):
                 kernels.insert(0, (
                     "NanoOS Gaming Kernel for Zen 5 (recommended for this CPU)",
                     "NanoSched kernel compiled for AMD Zen 5 (-march=znver5). Only for Ryzen 9000 and newer.",
-                    ["linux-nanoos-gaming-zen5"]))
+                    ["nanoos-gaming-zen5"]))
             if cpu_is_x86_64_v4():
                 kernels.insert(0 if not zen else 1, (
                     "NanoOS Gaming Kernel x86-64-v4"
                     + (" (recommended for this CPU)" if not zen else ""),
                     "NanoSched kernel built for CPUs with AVX-512 (x86-64-v4).",
-                    ["linux-nanoos-gaming-v4"]))
+                    ["nanoos-gaming-v4"]))
         kernels += [
             ("Linux", "Standard Arch Linux kernel.", ["linux"]),
             ("Linux LTS", "Long-term-support Linux kernel.", ["linux-lts"]),
@@ -793,7 +793,7 @@ class WelcomeWindow(NanoShell):
     def installed_kernels(self, installed):
         return [
             name for name in installed
-            if re.fullmatch(r"linux(-[a-z0-9]+)*", name)
+            if re.fullmatch(r"(?:linux|nanoos-gaming)(-[a-z0-9]+)*", name)
             and not name.endswith(self.KERNEL_EXTRAS) and not name.startswith("linux-firmware")
             and name not in ("linux-api-headers",)
         ]
@@ -942,7 +942,7 @@ class WelcomeWindow(NanoShell):
     # ------------------------------------------------------------ kernels
     GRUB_HOOK = Path("/etc/pacman.d/hooks/99-nanoos-grub.hook")
 
-    KERNEL_EXTRAS = ("-headers", "-docs", "-firmware", "-api-headers")
+    KERNEL_EXTRAS = ("-headers", "-docs", "-firmware", "-api-headers", "-nvidia-open")
 
     @staticmethod
     def installed_packages():
@@ -960,7 +960,7 @@ class WelcomeWindow(NanoShell):
         """Headers so DKMS drivers (NVIDIA) get built for these kernels."""
         return [
             name + "-headers" for name in kernels
-            if name.startswith("linux") and not name.endswith(self.KERNEL_EXTRAS)
+            if name.startswith(("linux", "nanoos-gaming")) and not name.endswith(self.KERNEL_EXTRAS)
         ]
 
     def install_kernel(self, packages, title):
@@ -978,7 +978,7 @@ class WelcomeWindow(NanoShell):
         installed = self.installed_packages()
         kernels = [
             name for name in installed
-            if re.fullmatch(r"linux(-[a-z0-9]+)*", name) and not name.endswith(self.KERNEL_EXTRAS)
+            if re.fullmatch(r"(?:linux|nanoos-gaming)(-[a-z0-9]+)*", name) and not name.endswith(self.KERNEL_EXTRAS)
             and name not in ("linux-firmware",) and not name.startswith("linux-firmware")
         ]
         missing = [h for h in self.kernel_headers_for(kernels) if h not in installed]

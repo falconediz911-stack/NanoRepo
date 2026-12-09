@@ -22,7 +22,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-VERSION = "1.0.0"
+VERSION = "1.0.1"
 SHARE = Path(os.environ.get("NANOOS_EAC_SHARE", "/usr/share/nanoos-eac"))
 NANOOS_CERT = SHARE / "NanoOS-Secure-Boot.der"
 KNOWN_KEYS = SHARE / "epic-recognized-keys.json"
@@ -365,10 +365,11 @@ def nvidia_packages(installed):
     """Prebuilt, signed NVIDIA module packages for each installed kernel."""
     pairs, missing = [], []
     for kernel in sorted(installed):
-        if not re.fullmatch(r"linux(-[a-z0-9]+)*", kernel) or kernel.endswith(("-headers", "-docs", "-api-headers")) \
+        if not re.fullmatch(r"(?:linux|nanoos-gaming)(-[a-z0-9]+)*", kernel) \
+                or kernel.endswith(("-headers", "-docs", "-api-headers", "-nvidia-open")) \
                 or kernel.startswith("linux-firmware") or not Path(f"/boot/vmlinuz-{kernel}").is_file():
             continue
-        if kernel.startswith("linux-nanoos"):
+        if kernel.startswith(("nanoos-gaming", "linux-nanoos")):
             pairs.append(f"{kernel}-nvidia-open")
         elif kernel == "linux":
             pairs.append("nvidia-open")

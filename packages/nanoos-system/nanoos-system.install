@@ -227,6 +227,18 @@ _nanoos_duplicate_rules() {
   udevadm control --reload >/dev/null 2>&1 || true
 }
 
+# 17. NanoOS 2.0 kernel names: linux-nanoos-gaming* -> nanoos-gaming*
+#     (pacman replaces the packages). Point the boot menu settings at the new
+#     /boot/vmlinuz-nanoos-gaming* files and the saved default entry at the
+#     new entry ids, then let the GRUB hook rebuild the menu.
+_nanoos_kernel_names() {
+  local grub=/etc/default/grub env=/boot/grub/grubenv
+  [ -f "$grub" ] && sed -i 's|/boot/vmlinuz-linux-nanoos-gaming|/boot/vmlinuz-nanoos-gaming|g' "$grub"
+  [ -f "$env" ] && grep -q 'linux-nanoos-gaming' "$env" && \
+    grub-editenv "$env" set "$(grep '^saved_entry=' "$env" | sed 's/gnulinux-linux-nanoos-gaming/gnulinux-nanoos-gaming/g')" 2>/dev/null
+  return 0
+}
+
 _nanoos_update() {
   _nanoos_identity
   _nanoos_windows_clock
@@ -244,6 +256,7 @@ _nanoos_update() {
   _nanoos_branding
   _nanoos_initramfs_slim
   _nanoos_duplicate_rules
+  _nanoos_kernel_names
 }
 
 post_install() { _nanoos_update; }

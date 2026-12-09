@@ -33,16 +33,16 @@ PACMAN = shutil.which("pacman") or "/usr/bin/pacman"
 
 # name, title, what it is for, CPU requirement ("zen4", "v4" or None)
 CATALOG = [
-    ("linux-nanoos-gaming", "NanoOS Gaming",
+    ("nanoos-gaming", "NanoOS Gaming",
      "The NanoOS kernel: NanoSched for smooth frame times, Clang ThinLTO + AutoFDO. Runs on every 64-bit PC.",
      None),
-    ("linux-nanoos-gaming-zen5", "NanoOS Gaming for Zen 5",
+    ("nanoos-gaming-zen5", "NanoOS Gaming for Zen 5",
      "The NanoOS kernel compiled for AMD Ryzen 9000 and newer (znver5).",
      "zen5"),
-    ("linux-nanoos-gaming-zen", "NanoOS Gaming for Zen 4/5",
+    ("nanoos-gaming-zen", "NanoOS Gaming for Zen 4/5",
      "The NanoOS kernel compiled for AMD Ryzen 7000/9000 (znver4, tuned for znver5).",
      "zen4"),
-    ("linux-nanoos-gaming-v4", "NanoOS Gaming x86-64-v4",
+    ("nanoos-gaming-v4", "NanoOS Gaming x86-64-v4",
      "The NanoOS kernel compiled for CPUs with AVX-512 (x86-64-v4).",
      "v4"),
     ("linux-nanoos-fluffy", "NanoOS Fluffy",
@@ -76,13 +76,13 @@ def cpu_support():
 
 
 def recommended_kernel(support, available=()):
-    if support["zen5"] and ("linux-nanoos-gaming-zen5" in available or not available):
-        return "linux-nanoos-gaming-zen5"
+    if support["zen5"] and ("nanoos-gaming-zen5" in available or not available):
+        return "nanoos-gaming-zen5"
     if support["zen4"]:
-        return "linux-nanoos-gaming-zen"
+        return "nanoos-gaming-zen"
     if support["v4"]:
-        return "linux-nanoos-gaming-v4"
-    return "linux-nanoos-gaming"
+        return "nanoos-gaming-v4"
+    return "nanoos-gaming"
 
 
 def repo_versions(names):

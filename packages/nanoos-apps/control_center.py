@@ -172,14 +172,14 @@ def pacman_installed():
     return set(result.stdout.split())
 
 
-KERNEL_EXTRAS = ("-headers", "-docs", "-firmware", "-api-headers")
+KERNEL_EXTRAS = ("-headers", "-docs", "-firmware", "-api-headers", "-nvidia-open")
 KERNEL_NAMES = {
     "linux": "Linux", "linux-lts": "Linux LTS", "linux-zen": "Linux Zen",
     "linux-hardened": "Linux Hardened", "linux-rt": "Linux RT", "linux-rt-lts": "Linux RT LTS",
-    "linux-nanoos-gaming": "NanoOS Gaming Kernel", "linux-nanoos-fluffy": "NanoOS Fluffy Kernel",
-    "linux-nanoos-gaming-zen": "NanoOS Gaming Kernel (Zen 4/5)",
-    "linux-nanoos-gaming-zen5": "NanoOS Gaming Kernel (Zen 5)",
-    "linux-nanoos-gaming-v4": "NanoOS Gaming Kernel (x86-64-v4)",
+    "nanoos-gaming": "NanoOS Gaming Kernel", "linux-nanoos-fluffy": "NanoOS Fluffy Kernel",
+    "nanoos-gaming-zen": "NanoOS Gaming Kernel (Zen 4/5)",
+    "nanoos-gaming-zen5": "NanoOS Gaming Kernel (Zen 5)",
+    "nanoos-gaming-v4": "NanoOS Gaming Kernel (x86-64-v4)",
 }
 
 
@@ -228,7 +228,7 @@ def boot_report(versions):
     dkms = any(name.endswith("-dkms") for name in versions)
     kernels = []
     for name in sorted(versions):
-        if not re.fullmatch(r"linux(-[a-z0-9]+)*", name) or name.endswith(KERNEL_EXTRAS) \
+        if not re.fullmatch(r"(?:linux|nanoos-gaming)(-[a-z0-9]+)*", name) or name.endswith(KERNEL_EXTRAS) \
                 or name.startswith("linux-firmware") or not Path(f"/boot/vmlinuz-{name}").is_file():
             continue
         modules = module_dirs.get(name)
@@ -284,7 +284,7 @@ def parse_updates(lines):
 def update_group(name):
     if name.startswith(("nanoos-", "linux-nanoos")):
         return "nanoos"
-    if (re.fullmatch(r"linux(-[a-z0-9]+)*", name) and not name.endswith(("-docs", "-api-headers"))) \
+    if (re.fullmatch(r"(?:linux|nanoos-gaming)(-[a-z0-9]+)*", name) and not name.endswith(("-docs", "-api-headers"))) \
             or name.startswith(("nvidia", "linux-firmware", "mesa", "vulkan-", "lib32-nvidia",
                                 "lib32-mesa", "systemd", "glibc", "amd-ucode", "intel-ucode")):
         return "core"
@@ -1033,7 +1033,7 @@ class ControlCenter(NanoShell):
             layout.addWidget(self.group_label(f"Kernel, drivers and core system ({len(groups['core'])})"))
             for name, old, new in groups["core"]:
                 card = ActionCard(name, f"{old}  →  {new}", icon=["preferences-system-linux", "package-x-generic"])
-                if re.fullmatch(r"linux(-[a-z0-9]+)*", name) or name.startswith(("nvidia", "systemd", "glibc")):
+                if re.fullmatch(r"(?:linux|nanoos-gaming)(-[a-z0-9]+)*", name) or name.startswith(("nvidia", "systemd", "glibc")):
                     card.set_badge("Restart after", "warn")
                 layout.addWidget(card)
         if groups["other"]:
