@@ -178,6 +178,7 @@ KERNEL_NAMES = {
     "linux-hardened": "Linux Hardened", "linux-rt": "Linux RT", "linux-rt-lts": "Linux RT LTS",
     "linux-nanoos-gaming": "NanoOS Gaming Kernel", "linux-nanoos-fluffy": "NanoOS Fluffy Kernel",
     "linux-nanoos-gaming-zen": "NanoOS Gaming Kernel (Zen 4/5)",
+    "linux-nanoos-gaming-zen5": "NanoOS Gaming Kernel (Zen 5)",
     "linux-nanoos-gaming-v4": "NanoOS Gaming Kernel (x86-64-v4)",
 }
 

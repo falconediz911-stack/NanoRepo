@@ -1,6 +1,6 @@
 """Publish packages from out-packages/ into a signed NanoOS repo (merged with GitHub's DB).
 
-    python3 publish-apps.py [--repo nanoos|nanoinstall|nanoos-gaming|nanoos-gaming-znver4|nanoos-handheld] [--publish]
+    python3 publish-apps.py [--repo nanoos|nanoinstall|nanoos-gaming|nanoos-gaming-znver4|nanoos-gaming-znver5|nanoos-handheld] [--publish]
     python3 publish-apps.py --repo nanoos --remove PKGNAME [--publish]
 """
 import sys
@@ -21,6 +21,10 @@ elif name == "nanoos-gaming-znver4":
     # (-march=znver4). Zen 4/5 PCs list it above Arch's [core] (nanoos-repo-meta).
     spec = {"tag": "repo-nanoos-gaming-znver4",
             "title": "NanoOS repository: nanoos-gaming-znver4 (packages built for AMD Zen 4/5)"}
+elif name == "nanoos-gaming-znver5":
+    # Packages compiled for AMD Zen 5 (-march=znver5); listed first on Zen 5.
+    spec = {"tag": "repo-nanoos-gaming-znver5",
+            "title": "NanoOS repository: nanoos-gaming-znver5 (packages built for AMD Zen 5)"}
 elif name == "nanoos-handheld":
     spec = {"tag": "repo-nanoos-handheld",
             "title": "NanoOS repository: nanoos-handheld (handheld kernel, hhd, Gaming Mode, nanoos-power)"}

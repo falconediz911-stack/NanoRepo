@@ -36,6 +36,9 @@ CATALOG = [
     ("linux-nanoos-gaming", "NanoOS Gaming",
      "The NanoOS kernel: NanoSched for smooth frame times, Clang ThinLTO + AutoFDO. Runs on every 64-bit PC.",
      None),
+    ("linux-nanoos-gaming-zen5", "NanoOS Gaming for Zen 5",
+     "The NanoOS kernel compiled for AMD Ryzen 9000 and newer (znver5).",
+     "zen5"),
     ("linux-nanoos-gaming-zen", "NanoOS Gaming for Zen 4/5",
      "The NanoOS kernel compiled for AMD Ryzen 7000/9000 (znver4, tuned for znver5).",
      "zen4"),
@@ -68,10 +71,13 @@ def cpu_support():
     vendor, flags, model = cpu_flags()
     v4 = {"avx512f", "avx512bw", "avx512cd", "avx512dq", "avx512vl"} <= flags
     zen4 = vendor == "AuthenticAMD" and "avx512_bf16" in flags
-    return {"zen4": zen4, "v4": v4, "model": model}
+    zen5 = zen4 and {"avx_vnni", "movdir64b"} <= flags      # same test as the installer
+    return {"zen4": zen4, "zen5": zen5, "v4": v4, "model": model}
 
 
-def recommended_kernel(support):
+def recommended_kernel(support, available=()):
+    if support["zen5"] and ("linux-nanoos-gaming-zen5" in available or not available):
+        return "linux-nanoos-gaming-zen5"
     if support["zen4"]:
         return "linux-nanoos-gaming-zen"
     if support["v4"]:
@@ -96,12 +102,13 @@ def repo_versions(names):
 def collect():
     versions = package_versions()
     support = cpu_support()
+    repo = repo_versions([name for name, *_ in CATALOG])
     return {
         "versions": versions,
         "boot": boot_report(versions),
-        "repo": repo_versions([name for name, *_ in CATALOG]),
+        "repo": repo,
         "support": support,
-        "recommended": recommended_kernel(support),
+        "recommended": recommended_kernel(support, set(repo) | {k for k in versions}),
         "dkms": any(name.endswith("-dkms") for name in versions),
         "live": Path("/run/archiso").exists(),
     }
@@ -180,7 +187,9 @@ class KernelManager(NanoShell):
                 icon="system-reboot",
             ))
         cpu_note = support["model"]
-        if support["zen4"]:
+        if support["zen5"]:
+            cpu_note += "  ·  Zen 5 kernel supported"
+        elif support["zen4"]:
             cpu_note += "  ·  Zen 4/5 kernel supported"
         elif support["v4"]:
             cpu_note += "  ·  x86-64-v4 kernel supported"

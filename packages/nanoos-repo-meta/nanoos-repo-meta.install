@@ -16,29 +16,63 @@ _include_repos() {
     grep -qxF "$line" "$conf" || printf '\n%s\n' "$line" >> "$conf"
 }
 
-# AMD Zen 4/5 (AuthenticAMD with AVX-512 BF16, the installer's test): put
-# [nanoos-gaming-znver4] above [core], between NanoOS markers, once.
-_znver4() {
-    local conf=/etc/pacman.conf begin="# BEGIN nanoos-znver4" end="# END nanoos-znver4"
-    [ -f "$conf" ] || return 0
-    if grep -q AuthenticAMD /proc/cpuinfo 2>/dev/null && grep -qw avx512_bf16 /proc/cpuinfo 2>/dev/null; then
-        grep -qxF "$begin" "$conf" && return 0
-        awk -v begin="$begin" -v end="$end" -v src=/usr/share/nanoos/nanoos-znver4.conf '
-            !done && /^\[core\]/ {
-                print begin
-                while ((getline l < src) > 0) print l
-                print end
-                print ""
-                done = 1
-            }
-            { print }' "$conf" > "$conf.nanoos" && mv -f "$conf.nanoos" "$conf"
-        echo ":: NanoOS: Zen 4/5 CPU, the znver4 repository is enabled."
-    else
-        # Not Zen 4/5 (e.g. the disk moved to another PC): remove the section.
-        grep -qxF "$begin" "$conf" || return 0
-        sed -i "/^$begin\$/,/^$end\$/d" "$conf"
-    fi
+# AMD Zen 4/5 repositories above [core], like CachyOS' znver4 repos:
+#   Zen 5 (AuthenticAMD, AVX-512 BF16 + AVX-VNNI + MOVDIR64B): znver5, then znver4
+#   Zen 4 (AuthenticAMD, AVX-512 BF16):                        znver4
+#   anything else (e.g. the disk moved to another PC):         none
+# Each section sits between "# BEGIN/END nanoos-<repo>" markers.
+_cpu_has() { grep -m1 '^flags' /proc/cpuinfo 2>/dev/null | grep -qw "$1"; }
+
+_remove_section() {  # $1 = marker name
+    local conf=/etc/pacman.conf
+    grep -qxF "# BEGIN $1" "$conf" || return 0
+    sed -i "/^# BEGIN $1\$/,/^# END $1\$/d" "$conf"
 }
 
-post_install() { _populate; _include_repos; _znver4; }
-post_upgrade() { _populate; _include_repos; _znver4; }
+_add_section() {     # $1 = marker name, $2 = repository file; above [core]
+    local conf=/etc/pacman.conf
+    grep -qxF "# BEGIN $1" "$conf" && return 0
+    awk -v begin="# BEGIN $1" -v end="# END $1" -v src="$2" '
+        !done && /^\[core\]/ {
+            print begin
+            while ((getline l < src) > 0) print l
+            print end
+            print ""
+            done = 1
+        }
+        { print }' "$conf" > "$conf.nanoos" && mv -f "$conf.nanoos" "$conf"
+}
+
+_znver() {
+    local conf=/etc/pacman.conf zen4=0 zen5=0
+    [ -f "$conf" ] || return 0
+    if grep -q AuthenticAMD /proc/cpuinfo 2>/dev/null && _cpu_has avx512_bf16; then
+        zen4=1
+        _cpu_has avx_vnni && _cpu_has movdir64b && zen5=1
+    fi
+    # Re-add in a fixed order (znver5 above znver4) whenever the set changes.
+    _remove_section nanoos-znver5
+    _remove_section nanoos-znver4
+    [ "$zen4" = 1 ] && _add_section nanoos-znver4 /usr/share/nanoos/nanoos-znver4.conf
+    # Added last, so it lands right above [core]... and above znver4:
+    [ "$zen5" = 1 ] && _add_section_before nanoos-znver5 /usr/share/nanoos/nanoos-znver5.conf "# BEGIN nanoos-znver4"
+    [ "$zen5" = 1 ] && echo ":: NanoOS: Zen 5 CPU, znver5 and znver4 repositories enabled."
+    [ "$zen4" = 1 ] && [ "$zen5" = 0 ] && echo ":: NanoOS: Zen 4 CPU, znver4 repository enabled."
+    return 0
+}
+
+_add_section_before() {  # $1 marker, $2 repo file, $3 line to insert before
+    local conf=/etc/pacman.conf
+    awk -v begin="# BEGIN $1" -v end="# END $1" -v src="$2" -v anchor="$3" '
+        !done && $0 == anchor {
+            print begin
+            while ((getline l < src) > 0) print l
+            print end
+            print ""
+            done = 1
+        }
+        { print }' "$conf" > "$conf.nanoos" && mv -f "$conf.nanoos" "$conf"
+}
+
+post_install() { _populate; _include_repos; _znver; }
+post_upgrade() { _populate; _include_repos; _znver; }

@@ -1,6 +1,6 @@
 # Maintainer: NanoOS Project
 pkgname=nanoos-repo-meta
-pkgver=2.5
+pkgver=2.6
 pkgrel=1
 pkgdesc="NanoOS package repositories (GitHub-hosted, signed) and repository signing key"
 arch=('any')
@@ -9,8 +9,8 @@ license=('GPL-2.0-only')
 depends=('pacman' 'nanoos-apps' 'nanoos-system')
 backup=('etc/pacman.d/nanoos-repos.conf')
 install=nanoos-repo-meta.install
-source=('nanoos-repos.conf' 'nanoos-znver4.conf' 'nanoos-repo-signing-2026.key')
-sha256sums=('SKIP' 'SKIP' 'SKIP')
+source=('nanoos-repos.conf' 'nanoos-znver4.conf' 'nanoos-znver5.conf' 'nanoos-repo-signing-2026.key')
+sha256sums=('SKIP' 'SKIP' 'SKIP' 'SKIP')
 
 _fingerprint=D35A46A77EDBFD4F069B71ACB329E36F597CD358
 
@@ -18,6 +18,7 @@ package() {
     install -Dm644 nanoos-repos.conf "$pkgdir/etc/pacman.d/nanoos-repos.conf"
     # Zen 4/5 only, placed above [core] by the install script.
     install -Dm644 nanoos-znver4.conf "$pkgdir/usr/share/nanoos/nanoos-znver4.conf"
+    install -Dm644 nanoos-znver5.conf "$pkgdir/usr/share/nanoos/nanoos-znver5.conf"
 
     # pacman-key --populate nanoos reads these three files.
     install -dm755 "$pkgdir/usr/share/pacman/keyrings"

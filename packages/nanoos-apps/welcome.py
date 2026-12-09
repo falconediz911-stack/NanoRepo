@@ -57,6 +57,20 @@ def cpu_is_zen4_plus():
     return False
 
 
+def cpu_is_zen5():
+    """AMD Zen 5: Zen 4's AVX-512 BF16 plus AVX-VNNI and MOVDIR64B (installer test)."""
+    try:
+        with open("/proc/cpuinfo", encoding="utf-8", errors="replace") as handle:
+            info = handle.read()
+    except OSError:
+        return False
+    for line in info.splitlines():
+        if line.startswith("flags"):
+            flags = set(line.split())
+            return "AuthenticAMD" in info and {"avx512_bf16", "avx_vnni", "movdir64b"} <= flags
+    return False
+
+
 def cpu_is_x86_64_v4():
     """AVX-512 F/BW/CD/DQ/VL: the CPU can start the x86-64-v4 kernel."""
     try:
@@ -266,7 +280,7 @@ class WelcomeWindow(NanoShell):
             zen = cpu_is_zen4_plus()
             kernels += [
                 ("NanoOS Gaming Kernel for Ryzen 7000/9000"
-                 + (" (recommended for this CPU)" if zen else ""),
+                 + (" (recommended for this CPU)" if zen and not cpu_is_zen5() else ""),
                  "NanoSched kernel built for AMD Zen 4 and Zen 5 (-march=znver4, "
                  "tuned for Zen 5). Only for Ryzen 7000/9000 and newer.",
                  ["linux-nanoos-gaming-zen"]),
@@ -277,6 +291,11 @@ class WelcomeWindow(NanoShell):
             if not zen:
                 # Never offer a kernel this CPU cannot boot.
                 kernels.pop(0)
+            if cpu_is_zen5():
+                kernels.insert(0, (
+                    "NanoOS Gaming Kernel for Zen 5 (recommended for this CPU)",
+                    "NanoSched kernel compiled for AMD Zen 5 (-march=znver5). Only for Ryzen 9000 and newer.",
+                    ["linux-nanoos-gaming-zen5"]))
             if cpu_is_x86_64_v4():
                 kernels.insert(0 if not zen else 1, (
                     "NanoOS Gaming Kernel x86-64-v4"
