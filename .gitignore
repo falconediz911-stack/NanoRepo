@@ -6,3 +6,5 @@ pkg/
 __pycache__/
 /out-packages-znver4/
 /out-packages-znver5/
+/out-packages-gaming/
+/out-packages-archive/
