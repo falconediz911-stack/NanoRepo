@@ -135,16 +135,16 @@ _nanoos_performance() {
 }
 
 # 10. Linux console: 16-colour fastfetch. Users whose ~/.zshrc is still the
-#     unchanged NanoOS 1.1 default get the new default (TTY-aware).
+#     unchanged NanoOS default (1.1, 1.3) get the new one (TTY-aware; 1.3.1: prompt in the theme colour).
 _nanoos_zshrc_refresh() {
   local new=/usr/share/nanoos-system/zshrc user home rc
-  [ -f /etc/skel/.zshrc ] && case "$(sha256sum < /etc/skel/.zshrc | cut -d' ' -f1)" in e808d08ad69e5b00cf567b371b16f5d85f8df878b57d0fc9c1116f7407c4adb9|fe4f579b6472832cce49ed1152d6a750089eba5d9dd08de3be4140721b9a434e) true;; *) false;; esac &&
+  [ -f /etc/skel/.zshrc ] && case "$(sha256sum < /etc/skel/.zshrc | cut -d' ' -f1)" in e808d08ad69e5b00cf567b371b16f5d85f8df878b57d0fc9c1116f7407c4adb9|fe4f579b6472832cce49ed1152d6a750089eba5d9dd08de3be4140721b9a434e|e761878ffc5c1e38c076f96ac67fd3ae0d50bdca12685403136c62ef3bf93bc8) true;; *) false;; esac &&
     install -m644 "$new" /etc/skel/.zshrc
   while IFS=: read -r user _ uid _ _ home _; do
     [ "$uid" -ge 1000 ] && [ "$uid" -lt 60000 ] || continue
     rc="$home/.zshrc"
     [ -f "$rc" ] || continue
-    case "$(sha256sum < "$rc" | cut -d' ' -f1)" in e808d08ad69e5b00cf567b371b16f5d85f8df878b57d0fc9c1116f7407c4adb9|fe4f579b6472832cce49ed1152d6a750089eba5d9dd08de3be4140721b9a434e) ;; *) continue;; esac
+    case "$(sha256sum < "$rc" | cut -d' ' -f1)" in e808d08ad69e5b00cf567b371b16f5d85f8df878b57d0fc9c1116f7407c4adb9|fe4f579b6472832cce49ed1152d6a750089eba5d9dd08de3be4140721b9a434e|e761878ffc5c1e38c076f96ac67fd3ae0d50bdca12685403136c62ef3bf93bc8) ;; *) continue;; esac
     install -m644 -o "$user" -g "$(id -gn "$user")" "$new" "$rc"
   done < /etc/passwd
 }
