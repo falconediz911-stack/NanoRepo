@@ -32,8 +32,9 @@ alias grep='grep --color=auto'
 
 export PATH="$HOME/.local/bin:$PATH"
 
-# Prompt: just $ (# as root), in the accent colour of the installed NanoOS
-# theme (/etc/nanoos/theme); the Linux console gets the nearest basic colour.
+# Prompt: Arch's classic [user@host folder]$ (# as root), in the accent colour
+# of the installed NanoOS theme (/etc/nanoos/theme); the Linux console gets
+# the nearest basic colour.
 typeset -A _nanoos_accent=(Obsidian '#9673ff' Glacier '#66c7e8' Frost '#a4dcf7'
                            Aurora '#6fd4a3' Ocean '#4fb8e6' Ember '#f0905f')
 typeset -A _nanoos_accent16=(Obsidian magenta Glacier cyan Frost cyan
@@ -47,7 +48,7 @@ else
   [[ $COLORTERM == (truecolor|24bit) ]] || zmodload zsh/nearcolor 2>/dev/null
   _nanoos_prompt_colour=${_nanoos_accent[$_nanoos_theme]:-'#9673ff'}
 fi
-PROMPT="%F{$_nanoos_prompt_colour}%(!.#.$)%f "
+PROMPT="%F{$_nanoos_prompt_colour}[%n@%m %1~]%(!.#.$)%f "
 unset _nanoos_theme
 RPROMPT=''
 
