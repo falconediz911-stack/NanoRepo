@@ -1,0 +1,5 @@
+# NanoOS: when zram swap is up, swap to it eagerly (it is compressed RAM) and
+# turn zswap off: zswap in front of zram compresses every page twice.
+# (Same approach as CachyOS's cachyos-settings.)
+ACTION=="change", KERNEL=="zram0", ATTR{initstate}=="1", SYSCTL{vm.swappiness}="150", \
+    RUN+="/bin/sh -c 'echo N > /sys/module/zswap/parameters/enabled'"

@@ -9,7 +9,7 @@ license=('GPL-3.0-or-later')
 depends=('python' 'grub' 'breeze-gtk' 'reflector' 'efibootmgr' 'util-linux' 'fastfetch'
          'zsh' 'zsh-autosuggestions' 'zsh-syntax-highlighting' 'zsh-completions')
 install=nanoos-system.install
-source=('nanoos-nvidia.initcpio' '60-nanoos-iosched.rules' '90-nanoos-shader-cache.conf' '90-nanoos-io.conf' 'nanoos-branding.tar' 'nanoos-branding-refresh' 'nanoos.zshrc' 'N-tty.txt' 'nanoos-tty.jsonc' '90-nanoos-network.conf' 'nanoos.svg' 'nanoos-16.png' 'nanoos-22.png' 'nanoos-24.png' 'nanoos-32.png' 'nanoos-48.png' 'nanoos-64.png' 'nanoos-128.png' 'nanoos-256.png' 'nanoos-512.png' '99-nanoos-grub.hook' 'nanoos-fastfetch-modules.py' 'nanoos-grub-display' 'nanoos-grub-display.service' 'nanoos-bold-20.pf2' 'nanoos-bold-27.pf2' 'nanoos-bold-40.pf2' 'nanoos-regular-16.pf2' 'nanoos-regular-20.pf2' 'nanoos-regular-21.pf2' 'nanoos-regular-27.pf2' 'nanoos-regular-28.pf2' 'nanoos-regular-32.pf2' 'nanoos-regular-37.pf2' 'nanoos-regular-40.pf2' 'nanoos-regular-56.pf2')
+source=('nanoos-nvidia.initcpio' '60-nanoos-iosched.rules' '90-nanoos-shader-cache.conf' '90-nanoos-io.conf' 'nanoos-branding.tar' 'nanoos-branding-refresh' 'nanoos.zshrc' 'N-tty.txt' 'nanoos-tty.jsonc' '90-nanoos-network.conf' 'nanoos.svg' 'nanoos-16.png' 'nanoos-22.png' 'nanoos-24.png' 'nanoos-32.png' 'nanoos-48.png' 'nanoos-64.png' 'nanoos-128.png' 'nanoos-256.png' 'nanoos-512.png' '99-nanoos-grub.hook' 'nanoos-fastfetch-modules.py' 'nanoos-grub-display' 'nanoos-grub-display.service' 'nanoos-bold-20.pf2' 'nanoos-bold-27.pf2' 'nanoos-bold-40.pf2' 'nanoos-regular-16.pf2' 'nanoos-regular-20.pf2' 'nanoos-regular-21.pf2' 'nanoos-regular-27.pf2' 'nanoos-regular-28.pf2' 'nanoos-regular-32.pf2' 'nanoos-regular-37.pf2' 'nanoos-regular-40.pf2' 'nanoos-regular-56.pf2' '30-nanoos-zram.rules' '61-nanoos-writeback-limits.rules' '71-nanoos-nvidia-pm.rules' 'nanoos-amdgpu.conf' 'nanoos-ntsync.conf' '10-nanoos-limits-system.conf' '10-nanoos-limits-user.conf')
 sha256sums=('cae784101607761640f497d4306553e23f04cbe3e7b2ea3de8df0a533a70a7b6'
             '74edb193ab60672c88738943e5df79cd57434c155250eaee42041e694cd7644d'
             '7d75194956bbbdf4e5ed390317480aee39aa59ba07a19061a06b58ecf6aab75b'
@@ -45,7 +45,14 @@ sha256sums=('cae784101607761640f497d4306553e23f04cbe3e7b2ea3de8df0a533a70a7b6'
             'dd18631d1db9ca40948818e319bf45aef13bc8bbc7ef5c25b767421e8531c723'
             '4ccc38cf70f2d1fe27f43df3a93df5c92391e5023d71efe254ceac69958fbed6'
             '6eb6703d7a906d5c56632d0115f79731568406a7212a9d0a514655da6bdc7f26'
-            '0c845f26d3a63d3fdcdeeb6a02103dde2460b2671e3d9d1bc2be89d824602678')
+            '0c845f26d3a63d3fdcdeeb6a02103dde2460b2671e3d9d1bc2be89d824602678'
+            '4e3e7178a64db541ba89ebf008f02a68b3dc55568746857c383c98eca480a8e0'
+            '1ab0e6c65a87fec806c28fd9760ef86a29a3840b44d204300fefc58896de96c5'
+            '66a2452d0cf5dd90c540a0de6ffadecbda8612560f4660b1b465bd112775102d'
+            '12960f279ad10cc914f183908fb427857b090298b63df9d4d80f8c33fcaea39a'
+            '3a64458b31a25b2fcae28b9c280f0f438c7892475663a98a41a11fd286837f6a'
+            '064fe7d2987be4f883fef44deed50102e2ba7ce4e8ced6b82d304f3ca9a35b7a'
+            'f3610a210db6eedfd5bdada2c06481990119db16ff8d73cc4a0dd678f1df107e')
 
 package() {
   # mkinitcpio hook: no nouveau/nova in NVIDIA boot images (see .install step 15).
@@ -60,6 +67,14 @@ package() {
   install -Dm644 N-tty.txt "$pkgdir/usr/share/fastfetch/logos/N-tty.txt"
   install -Dm644 nanoos-tty.jsonc "$pkgdir/usr/share/fastfetch/presets/nanoos-tty.jsonc"
   install -Dm644 90-nanoos-network.conf "$pkgdir/usr/lib/sysctl.d/90-nanoos-network.conf"
+  # Tuning that works, from CachyOS's cachyos-settings (NanoOS 2.0).
+  install -Dm644 30-nanoos-zram.rules "$pkgdir/usr/lib/udev/rules.d/30-nanoos-zram.rules"
+  install -Dm644 61-nanoos-writeback-limits.rules "$pkgdir/usr/lib/udev/rules.d/61-nanoos-writeback-limits.rules"
+  install -Dm644 71-nanoos-nvidia-pm.rules "$pkgdir/usr/lib/udev/rules.d/71-nanoos-nvidia-pm.rules"
+  install -Dm644 nanoos-amdgpu.conf "$pkgdir/usr/lib/modprobe.d/nanoos-amdgpu.conf"
+  install -Dm644 nanoos-ntsync.conf "$pkgdir/usr/lib/modules-load.d/nanoos-ntsync.conf"
+  install -Dm644 10-nanoos-limits-system.conf "$pkgdir/usr/lib/systemd/system.conf.d/10-nanoos-limits.conf"
+  install -Dm644 10-nanoos-limits-user.conf "$pkgdir/usr/lib/systemd/user.conf.d/10-nanoos-limits.conf"
   # Distribution logo: os-release says LOGO=nanoos (KDE About this System, Info Center).
   install -Dm644 nanoos.svg "$pkgdir/usr/share/icons/hicolor/scalable/apps/nanoos.svg"
   local size

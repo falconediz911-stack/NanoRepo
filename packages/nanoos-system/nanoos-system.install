@@ -239,6 +239,27 @@ _nanoos_kernel_names() {
   return 0
 }
 
+# 18. NanoOS 2.0 tuning (CachyOS's proven values): installs from before keep
+#     their /etc files, which still say swappiness 180 and zram at half of
+#     RAM (max 8 GiB). Only the unchanged NanoOS lines are rewritten; the
+#     udev rule now raises swappiness to 150 while zram is up and turns
+#     zswap off. A third watchdog driver joins the blacklist.
+_nanoos_tuning_2_0() {
+  local sysctl=/etc/sysctl.d/90-nanoos.conf zram=/etc/systemd/zram-generator.conf
+  local wd=/etc/modprobe.d/90-nanoos-nowatchdog.conf changed=0
+  if [ -f "$sysctl" ] && grep -q '^vm.swappiness = 180$' "$sysctl"; then
+    sed -i 's/^vm.swappiness = 180$/vm.swappiness = 100/' "$sysctl"; changed=1
+  fi
+  if [ -f "$zram" ] && grep -q '^# NanoOS Smart Memory' "$zram" && grep -q '^zram-size = min(ram / 2, 8192)$' "$zram"; then
+    sed -i 's|^zram-size = min(ram / 2, 8192)$|zram-size = ram|' "$zram"; changed=1
+  fi
+  if [ -f "$wd" ] && ! grep -q '^blacklist wdat_wdt$' "$wd"; then
+    echo 'blacklist wdat_wdt' >> "$wd"; changed=1
+  fi
+  [ "$changed" = 1 ] && echo ":: NanoOS: memory tuning updated (zram up to RAM size, no double compression); applies after a reboot."
+  return 0
+}
+
 _nanoos_update() {
   _nanoos_identity
   _nanoos_windows_clock
@@ -257,6 +278,7 @@ _nanoos_update() {
   _nanoos_initramfs_slim
   _nanoos_duplicate_rules
   _nanoos_kernel_names
+  _nanoos_tuning_2_0
 }
 
 post_install() { _nanoos_update; }
