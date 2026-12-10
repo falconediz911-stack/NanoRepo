@@ -1,0 +1,31 @@
+# Maintainer: NanoOS Project <https://nanoosproject.org>
+# Secure Boot helpers shared by every NanoOS Gaming kernel (generic, zen,
+# zen5, v4). They used to ship only in the generic kernel package, so systems
+# with only a Zen or v4 kernel had no signing hook. Kernels from zen1-7 on
+# depend on this package.
+pkgname=nanoos-kernel-secureboot
+pkgver=1.0.0
+pkgrel=1
+pkgdesc='Secure Boot helpers for NanoOS Gaming kernels: opt-in sbctl signing hook, module key generator, signing check'
+arch=('any')
+url='https://nanoosproject.org'
+license=('GPL-2.0-only')
+depends=('bash' 'coreutils')
+optdepends=('sbctl: automatic kernel signing (nanoos-kernel-secureboot auto)'
+            'sbsigntools: nanoos-kernel-signing-check'
+            'openssl: nanoos-module-keygen')
+source=('nanoos-kernel-secureboot' 'nanoos-kernel-secureboot.hook' 'nanoos-module-keygen'
+        'nanoos-kernel-signing-check' 'secureboot.conf.example')
+sha256sums=('bc460bcd8a29f9a9d4a7c6c7e9b678f7e88f9e7e1315c648d7574a5e04395099'
+            '6047d152db6185b2212904d5d63a6a37eca99454670c40542ad4ba5493d3ab69'
+            '9b91eb267a8ef7359bb3c6bfd58458afb43aeca2a78a4182fb7e9b68e6462fe6'
+            '681b6e1978ab555102bd6b000e2816e16681aa746b7a2b8ea6b0662099a8f29f'
+            'bdc5a84a53942ff0c2990c8d6f0f57ff95fe3f117c38b0c0eac655a0eb8398ff')
+
+package() {
+  install -Dm755 nanoos-kernel-secureboot "$pkgdir/usr/bin/nanoos-kernel-secureboot"
+  install -Dm644 nanoos-kernel-secureboot.hook "$pkgdir/usr/share/libalpm/hooks/nanoos-kernel-secureboot.hook"
+  install -Dm755 nanoos-module-keygen "$pkgdir/usr/bin/nanoos-module-keygen"
+  install -Dm755 nanoos-kernel-signing-check "$pkgdir/usr/bin/nanoos-kernel-signing-check"
+  install -Dm644 secureboot.conf.example "$pkgdir/usr/share/doc/nanoos-gaming/secureboot.conf.example"
+}

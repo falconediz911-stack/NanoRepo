@@ -1,0 +1,75 @@
+#!/bin/bash
+set -euo pipefail
+umask 077
+
+KEY_DIR="${1:-${XDG_CONFIG_HOME:-$HOME/.config}/nanoos/keys}"
+
+case "$KEY_DIR" in
+    /*) ;;
+    *)
+        echo "ERROR: Key directory must be an absolute path." >&2
+        exit 2
+        ;;
+esac
+
+case "$KEY_DIR" in
+    *[[:space:]]*)
+        echo "ERROR: Key directory cannot contain whitespace." >&2
+        exit 2
+        ;;
+esac
+
+KEY="$KEY_DIR/module-signing.pem"
+CERT="$KEY_DIR/module-signing.der"
+
+command -v openssl >/dev/null || {
+    echo "ERROR: OpenSSL is required." >&2
+    exit 1
+}
+
+mkdir -p "$KEY_DIR"
+chmod 700 "$KEY_DIR"
+
+if [[ -e "$KEY" || -e "$CERT" ]]; then
+    echo "ERROR: Existing signing key or certificate found."
+    echo "Refusing to overwrite signing material."
+    exit 1
+fi
+
+TMP="$(mktemp -d "$KEY_DIR/.module-key.XXXXXX")"
+trap 'rm -rf "$TMP"' EXIT
+
+echo "[1/4] Generating RSA-4096 module-signing certificate..."
+
+openssl req \
+    -new -x509 -newkey rsa:4096 \
+    -sha256 -nodes -days 3650 -batch \
+    -subj "/CN=NanoOS Kernel Module Signing/" \
+    -keyout "$TMP/module-signing.pem" \
+    -out "$TMP/module-signing.pem"
+
+echo "[2/4] Validating private key..."
+openssl pkey -in "$TMP/module-signing.pem" -noout -check >/dev/null
+
+echo "[3/4] Extracting public certificate..."
+openssl x509 \
+    -in "$TMP/module-signing.pem" \
+    -outform DER \
+    -out "$TMP/module-signing.der"
+
+openssl x509 -inform DER -in "$TMP/module-signing.der" -noout >/dev/null
+
+echo "[4/4] Installing protected key files..."
+
+install -m 600 "$TMP/module-signing.pem" "$KEY"
+install -m 644 "$TMP/module-signing.der" "$CERT"
+
+chmod 700 "$KEY_DIR"
+
+echo
+echo "[SUCCESS] Persistent NanoOS module-signing key created."
+echo "[PRIVATE KEY] $KEY"
+echo "[PUBLIC CERT] $CERT"
+echo
+printf 'Export this variable before building:\n'
+printf 'export NANOOS_MODULE_SIGNING_KEY=%q\n' "$KEY"

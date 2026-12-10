@@ -1,0 +1,110 @@
+#!/bin/bash
+set -euo pipefail
+
+usage() {
+    echo "Usage:"
+    echo "  nanoos-kernel-signing-check --tree MODULE_DIRECTORY"
+    echo "  nanoos-kernel-signing-check KERNEL_PACKAGE"
+}
+
+[[ $# -eq 1 || $# -eq 2 ]] || {
+    usage
+    exit 2
+}
+
+command -v modinfo >/dev/null || {
+    echo "ERROR: kmod/modinfo is required." >&2
+    exit 1
+}
+
+TMP="$(mktemp -d)"
+trap 'rm -rf "$TMP"' EXIT
+
+CHECKED=0
+declare -a FAILURES=()
+
+verify_one() {
+    local file="$1"
+    local label="$2"
+    local signer=""
+
+    CHECKED=$((CHECKED + 1))
+
+    signer="$(modinfo -F signer "$file" 2>/dev/null || true)"
+
+    if [[ -z "${signer//[[:space:]]/}" ]]; then
+        if (( ${#FAILURES[@]} < 8 )); then
+            FAILURES+=("$label")
+        fi
+    fi
+}
+
+if [[ "$1" == "--tree" ]]; then
+    [[ $# -eq 2 && -d "$2" ]] || {
+        echo "ERROR: Invalid module directory." >&2
+        exit 2
+    }
+
+    find "$2" -type f \
+        \( -name '*.ko' -o -name '*.ko.xz' \
+        -o -name '*.ko.gz' -o -name '*.ko.zst' \) \
+        -print0 > "$TMP/modules.list"
+
+    while IFS= read -r -d '' file; do
+        verify_one "$file" "$file"
+    done < "$TMP/modules.list"
+
+else
+    PACKAGE="$1"
+
+    [[ -f "$PACKAGE" ]] || {
+        echo "ERROR: Kernel package not found." >&2
+        exit 2
+    }
+
+    command -v bsdtar >/dev/null || {
+        echo "ERROR: Install libarchive/bsdtar." >&2
+        exit 1
+    }
+
+    bsdtar -tf "$PACKAGE" > "$TMP/package.list"
+
+    index=0
+
+    while IFS= read -r member; do
+        case "$member" in
+            *.ko|*.ko.xz|*.ko.gz|*.ko.zst) ;;
+            *) continue ;;
+        esac
+
+        case "$member" in
+            /*|../*|*/../*|*/..)
+                echo "ERROR: Unsafe package member path." >&2
+                exit 1
+                ;;
+        esac
+
+        index=$((index + 1))
+        output="$TMP/$index-${member##*/}"
+
+        bsdtar -xOf "$PACKAGE" "$member" > "$output"
+        verify_one "$output" "$member"
+
+    done < "$TMP/package.list"
+fi
+
+if (( CHECKED == 0 )); then
+    echo "[FAILED] No kernel modules found."
+    exit 1
+fi
+
+if (( ${#FAILURES[@]} > 0 )); then
+    echo "[FAILED] Missing module signer metadata."
+    printf '  %s\n' "${FAILURES[@]}"
+    if (( CHECKED > ${#FAILURES[@]} )); then
+        echo "Additional failures may exist."
+    fi
+    exit 1
+fi
+
+echo "[SUCCESS] Signature metadata present on all $CHECKED modules."
