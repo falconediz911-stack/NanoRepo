@@ -1,0 +1,13 @@
+# NanoOS: keep /etc/lsb-release naming NanoOS after lsb-release updates
+# (the package overwrites it with Arch's text; os-prober reads it first).
+
+[Trigger]
+Type = Package
+Operation = Install
+Operation = Upgrade
+Target = lsb-release
+
+[Action]
+Description = NanoOS: naming the system in /etc/lsb-release...
+When = PostTransaction
+Exec = /usr/lib/nanoos/nanoos-lsb-release

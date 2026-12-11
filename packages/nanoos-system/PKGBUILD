@@ -9,7 +9,7 @@ license=('GPL-3.0-or-later')
 depends=('python' 'grub' 'breeze-gtk' 'reflector' 'efibootmgr' 'util-linux' 'fastfetch'
          'zsh' 'zsh-autosuggestions' 'zsh-syntax-highlighting' 'zsh-completions')
 install=nanoos-system.install
-source=('nanoos-nvidia.initcpio' '60-nanoos-iosched.rules' '90-nanoos-shader-cache.conf' '90-nanoos-io.conf' 'nanoos-branding.tar' 'nanoos-branding-refresh' 'nanoos.zshrc' 'N-tty.txt' 'nanoos-tty.jsonc' '90-nanoos-network.conf' 'nanoos.svg' 'nanoos-16.png' 'nanoos-22.png' 'nanoos-24.png' 'nanoos-32.png' 'nanoos-48.png' 'nanoos-64.png' 'nanoos-128.png' 'nanoos-256.png' 'nanoos-512.png' '99-nanoos-grub.hook' 'nanoos-fastfetch-modules.py' 'nanoos-grub-display' 'nanoos-grub-display.service' 'nanoos-bold-20.pf2' 'nanoos-bold-27.pf2' 'nanoos-bold-40.pf2' 'nanoos-regular-16.pf2' 'nanoos-regular-20.pf2' 'nanoos-regular-21.pf2' 'nanoos-regular-27.pf2' 'nanoos-regular-28.pf2' 'nanoos-regular-32.pf2' 'nanoos-regular-37.pf2' 'nanoos-regular-40.pf2' 'nanoos-regular-56.pf2' '30-nanoos-zram.rules' '61-nanoos-writeback-limits.rules' '71-nanoos-nvidia-pm.rules' 'nanoos-amdgpu.conf' 'nanoos-ntsync.conf' '10-nanoos-limits-system.conf' '10-nanoos-limits-user.conf')
+source=('nanoos-nvidia.initcpio' '60-nanoos-iosched.rules' '90-nanoos-shader-cache.conf' '90-nanoos-io.conf' 'nanoos-branding.tar' 'nanoos-branding-refresh' 'nanoos.zshrc' 'N-tty.txt' 'nanoos-tty.jsonc' '90-nanoos-network.conf' 'nanoos.svg' 'nanoos-16.png' 'nanoos-22.png' 'nanoos-24.png' 'nanoos-32.png' 'nanoos-48.png' 'nanoos-64.png' 'nanoos-128.png' 'nanoos-256.png' 'nanoos-512.png' '99-nanoos-grub.hook' 'nanoos-fastfetch-modules.py' 'nanoos-grub-display' 'nanoos-grub-display.service' 'nanoos-bold-20.pf2' 'nanoos-bold-27.pf2' 'nanoos-bold-40.pf2' 'nanoos-regular-16.pf2' 'nanoos-regular-20.pf2' 'nanoos-regular-21.pf2' 'nanoos-regular-27.pf2' 'nanoos-regular-28.pf2' 'nanoos-regular-32.pf2' 'nanoos-regular-37.pf2' 'nanoos-regular-40.pf2' 'nanoos-regular-56.pf2' '30-nanoos-zram.rules' '61-nanoos-writeback-limits.rules' '71-nanoos-nvidia-pm.rules' 'nanoos-amdgpu.conf' 'nanoos-ntsync.conf' '10-nanoos-limits-system.conf' '10-nanoos-limits-user.conf' 'nanoos-lsb-release' '90-nanoos-lsb-release.hook')
 sha256sums=('cae784101607761640f497d4306553e23f04cbe3e7b2ea3de8df0a533a70a7b6'
             '74edb193ab60672c88738943e5df79cd57434c155250eaee42041e694cd7644d'
             '7d75194956bbbdf4e5ed390317480aee39aa59ba07a19061a06b58ecf6aab75b'
@@ -52,7 +52,9 @@ sha256sums=('cae784101607761640f497d4306553e23f04cbe3e7b2ea3de8df0a533a70a7b6'
             '12960f279ad10cc914f183908fb427857b090298b63df9d4d80f8c33fcaea39a'
             '3a64458b31a25b2fcae28b9c280f0f438c7892475663a98a41a11fd286837f6a'
             '064fe7d2987be4f883fef44deed50102e2ba7ce4e8ced6b82d304f3ca9a35b7a'
-            'f3610a210db6eedfd5bdada2c06481990119db16ff8d73cc4a0dd678f1df107e')
+            'f3610a210db6eedfd5bdada2c06481990119db16ff8d73cc4a0dd678f1df107e'
+            '391af52808cdb2c77ece7c6dbf8ddd799122df1678459e92cb1b5f8ded7d52cb'
+            'ba9e1c9dfc7fbbaa47e2035e92210b0a0a22996bb27168b2bddbfeca33c7c726')
 
 package() {
   # mkinitcpio hook: no nouveau/nova in NVIDIA boot images (see .install step 15).
@@ -85,6 +87,8 @@ package() {
   install -Dm644 nanoos-fastfetch-modules.py "$pkgdir/usr/share/nanoos-system/nanoos-fastfetch-modules.py"
   install -Dm755 nanoos-grub-display "$pkgdir/usr/bin/nanoos-grub-display"
   install -Dm644 99-nanoos-grub.hook "$pkgdir/usr/share/libalpm/hooks/99-nanoos-grub.hook"
+  install -Dm755 nanoos-lsb-release "$pkgdir/usr/lib/nanoos/nanoos-lsb-release"
+  install -Dm644 90-nanoos-lsb-release.hook "$pkgdir/usr/share/libalpm/hooks/90-nanoos-lsb-release.hook"
   install -Dm644 nanoos-grub-display.service "$pkgdir/usr/lib/systemd/system/nanoos-grub-display.service"
   # NanoOS logo in every theme's colours; nanoos-branding-refresh installs the
   # set for /etc/nanoos/theme (theme colours themselves are never changed).

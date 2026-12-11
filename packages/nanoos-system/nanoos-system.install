@@ -279,6 +279,7 @@ _nanoos_update() {
   _nanoos_duplicate_rules
   _nanoos_kernel_names
   _nanoos_tuning_2_0
+  [ -x /usr/lib/nanoos/nanoos-lsb-release ] && /usr/lib/nanoos/nanoos-lsb-release || true
 }
 
 post_install() { _nanoos_update; }

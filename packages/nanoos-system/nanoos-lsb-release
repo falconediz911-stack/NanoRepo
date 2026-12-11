@@ -1,0 +1,17 @@
+#!/bin/sh
+# NanoOS: /etc/lsb-release from /etc/os-release.
+# Arch's lsb-release package ships its own /etc/lsb-release ("Arch Linux",
+# rolling) and replaces it on every update (it is not a pacman backup file).
+# os-prober reads it before os-release, so other installers and GRUB menus
+# named NanoOS "Arch Linux (rolling)". The pacman hook reruns this after
+# every lsb-release install or update.
+set -e
+release=/etc/os-release
+[ -f "$release" ] && grep -q '^ID=nanoos$' "$release" || exit 0
+field() { sed -n "s/^$1=\"\{0,1\}\([^\"]*\)\"\{0,1\}\$/\1/p" "$release" | head -n1; }
+name=$(field NAME); version=$(field VERSION_ID)
+[ -n "$name" ] || exit 0
+printf 'DISTRIB_ID="NanoOS"\nDISTRIB_RELEASE="%s"\nDISTRIB_DESCRIPTION="%s"\n' \
+  "${version:-rolling}" "$name" > /etc/lsb-release.nanoos
+chmod 644 /etc/lsb-release.nanoos
+mv -f /etc/lsb-release.nanoos /etc/lsb-release
