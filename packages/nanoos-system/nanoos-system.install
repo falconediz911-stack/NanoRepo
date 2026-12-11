@@ -260,7 +260,21 @@ _nanoos_tuning_2_0() {
   return 0
 }
 
+# DNS: systemd 262+ links /etc/resolv.conf to systemd-resolved's stub on a
+# fresh install. Installs without the service enabled had no DNS at all.
+_nanoos_dns() {
+  case "$(readlink /etc/resolv.conf 2>/dev/null)" in
+    *systemd/resolve/*) ;;
+    *) return 0 ;;
+  esac
+  systemctl is-enabled -q systemd-resolved.service 2>/dev/null && return 0
+  systemctl enable systemd-resolved.service >/dev/null 2>&1 || return 0
+  [ -d /run/systemd/system ] && systemctl start systemd-resolved.service >/dev/null 2>&1
+  echo "NanoOS: turned on systemd-resolved (DNS for /etc/resolv.conf)."
+}
+
 _nanoos_update() {
+  _nanoos_dns
   _nanoos_identity
   _nanoos_windows_clock
   _nanoos_mirrors
