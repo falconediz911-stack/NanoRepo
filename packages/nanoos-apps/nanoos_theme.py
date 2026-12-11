@@ -50,6 +50,33 @@ EXACT = {
 }
 
 
+# The NanoOS 2.0 mark ("split tile" N, tools/make-logo-assets.py) is drawn
+# in brand purple and stays purple in icons and splash screens. Only the
+# terminal art (the fastfetch logo) follows the theme, like the prompt:
+# recolor_logo_art() maps its two purples to the theme's accent and a light
+# tint of it. Obsidian keeps the brand purple.
+LOGO_MARK = ("#8b5cf6", "#c4b5fd")      # main, light square
+
+
+def _mix(hex_a, hex_b, amount):
+    a = [int(hex_a[i:i + 2], 16) for i in (1, 3, 5)]
+    b = [int(hex_b[i:i + 2], 16) for i in (1, 3, 5)]
+    return tuple(round(x + (y - x) * amount) for x, y in zip(a, b))
+
+
+def recolor_logo_art(text, name):
+    """Return the fastfetch logo `text` in theme `name`'s colours."""
+    name = theme_name(name)
+    if name == "Obsidian":
+        return text
+    accent = THEMES[name][2]
+    targets = (_mix(accent, accent, 0), _mix(accent, "#ffffff", 0.55))
+    for source, target in zip(LOGO_MARK, targets):
+        rgb = ";".join(str(int(source[i:i + 2], 16)) for i in (1, 3, 5))
+        text = text.replace("38;2;" + rgb + "m", "38;2;%d;%d;%dm" % target)
+    return text
+
+
 def theme_name(value):
     """Normalise a theme name ("obsidian", " Obsidian ") or fall back."""
     value = str(value or "").strip()
