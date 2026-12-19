@@ -76,13 +76,22 @@ def cpu_support():
 
 
 def recommended_kernel(support, available=()):
-    if support["zen5"] and ("nanoos-gaming-zen5" in available or not available):
-        return "nanoos-gaming-zen5"
+    available = set(available)
+    candidates = []
+    if support["zen5"]:
+        candidates.append("nanoos-gaming-zen5")
     if support["zen4"]:
-        return "nanoos-gaming-zen"
+        candidates.append("nanoos-gaming-zen")
     if support["v4"]:
-        return "nanoos-gaming-v4"
-    return "nanoos-gaming"
+        candidates.append("nanoos-gaming-v4")
+    candidates.append("nanoos-gaming")
+
+    # A CPU-tuned build is only useful if it is installed or available from
+    # an enabled repository. Otherwise recommend the next compatible build.
+    for name in candidates:
+        if not available or name in available:
+            return name
+    return None
 
 
 def repo_versions(names):
@@ -193,11 +202,18 @@ class KernelManager(NanoShell):
             cpu_note += "  ·  Zen 4/5 kernel supported"
         elif support["v4"]:
             cpu_note += "  ·  x86-64-v4 kernel supported"
-        layout.addWidget(ActionCard(
-            "Recommended for this PC", f"{TITLES[recommended]}  ·  {cpu_note}",
-            None if recommended in installed else "Install",
-            lambda: self.install(recommended), enabled=not r["live"], icon="emblem-favorite",
-        ))
+        if recommended:
+            layout.addWidget(ActionCard(
+                "Recommended for this PC", f"{TITLES[recommended]}  ·  {cpu_note}",
+                None if recommended in installed else "Install",
+                lambda: self.install(recommended), enabled=not r["live"], icon="emblem-favorite",
+            ))
+        else:
+            layout.addWidget(ActionCard(
+                "No NanoOS kernel available",
+                "No compatible NanoOS kernel is installed or available in the enabled repositories.",
+                icon="dialog-warning",
+            ))
 
         layout.addWidget(self.group_label("Installed"))
         for name, kernel in installed.items():
