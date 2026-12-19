@@ -1,7 +1,7 @@
 # Maintainer: NanoOS Project
 pkgname=nanoos-repo-meta
 pkgver=2.6
-pkgrel=1
+pkgrel=2
 pkgdesc="NanoOS package repositories (GitHub-hosted, signed) and repository signing key"
 arch=('any')
 url="https://github.com/falconediz911-stack/NanoRepo"
@@ -9,10 +9,12 @@ license=('GPL-2.0-only')
 depends=('pacman' 'nanoos-apps' 'nanoos-system')
 backup=('etc/pacman.d/nanoos-repos.conf')
 install=nanoos-repo-meta.install
-source=('nanoos-repos.conf' 'nanoos-znver4.conf' 'nanoos-znver5.conf' 'nanoos-repo-signing-2026.key')
-sha256sums=('SKIP' 'SKIP' 'SKIP' 'SKIP')
+source=('nanoos-repos.conf' 'nanoos-znver4.conf' 'nanoos-znver5.conf'
+        'nanoos-repo-signing-2026.key' 'nanoos-repo-signing-2026-12.key')
+sha256sums=('SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP')
 
-_fingerprint=D35A46A77EDBFD4F069B71ACB329E36F597CD358
+_previous_fingerprint=D35A46A77EDBFD4F069B71ACB329E36F597CD358
+_fingerprint=C90BFE242C42F572EE703AA0162B37A525C76C27
 
 package() {
     install -Dm644 nanoos-repos.conf "$pkgdir/etc/pacman.d/nanoos-repos.conf"
@@ -20,10 +22,12 @@ package() {
     install -Dm644 nanoos-znver4.conf "$pkgdir/usr/share/nanoos/nanoos-znver4.conf"
     install -Dm644 nanoos-znver5.conf "$pkgdir/usr/share/nanoos/nanoos-znver5.conf"
 
-    # pacman-key --populate nanoos reads these three files.
+    # Keep the former key for historical signatures and trust the replacement.
     install -dm755 "$pkgdir/usr/share/pacman/keyrings"
-    gpg --dearmor < nanoos-repo-signing-2026.key > "$pkgdir/usr/share/pacman/keyrings/nanoos.gpg"
-    echo "${_fingerprint}:4:" > "$pkgdir/usr/share/pacman/keyrings/nanoos-trusted"
+    cat nanoos-repo-signing-2026.key nanoos-repo-signing-2026-12.key \
+        | gpg --dearmor > "$pkgdir/usr/share/pacman/keyrings/nanoos.gpg"
+    printf '%s:4:\n%s:4:\n' "${_previous_fingerprint}" "${_fingerprint}" \
+        > "$pkgdir/usr/share/pacman/keyrings/nanoos-trusted"
     : > "$pkgdir/usr/share/pacman/keyrings/nanoos-revoked"
 
     install -Dm644 /dev/stdin "$pkgdir/usr/share/nanoos/repo-info.txt" <<INFO
@@ -31,6 +35,7 @@ NanoOS repositories: nanoos (NanoOS apps and updates), nanoos-gaming (kernels) a
 [nanoinstall] is used by the NanoOS installer only.
 Hosted as signed GitHub release assets: $url/releases
 Configured in /etc/pacman.d/nanoos-repos.conf (included from /etc/pacman.conf).
-Signing key fingerprint: ${_fingerprint}
+Current signing key fingerprint: ${_fingerprint}
+Previous signing key retained for historical signatures: ${_previous_fingerprint}
 INFO
 }
