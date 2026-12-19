@@ -22,4 +22,4 @@ Release steps:
    `GNUPGHOME=~/.local/share/nanorepo-signing/gnupg python3 tools/nanorepo/publish.py --repo nanoos-gaming --publish`
 5. Commit the recipe and a CHANGELOG entry to this branch.
 
-Status: empty. The current kernel (7.2.9.zen1-1, NanoSched burst v4, built 2026-11-13) was published before this branch existed.
+The current recipe is **7.3.8.zen1-1**. It supports the portable generic build (including Intel CPUs), Zen 4 (`znver4`), Zen 5 (`znver5`), and x86-64-v4. All four packages were built locally. Package binaries are not stored in Git; this branch carries their common source recipe and build inputs. Boot-validation status is not recorded here.

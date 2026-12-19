@@ -1,5 +1,15 @@
 # NanoOS Gaming kernel changelog
 
+## 7.3.8.zen1-1 (NanoOS 2.0)
+
+- Update the kernel base from Linux 7.2.9 to Linux 7.3.8 with the Zen 1 patch.
+- Port NanoSched burst v4 and v5 to 7.3's flat EEVDF scheduler. Burst weight
+  feeds `h_load` at enqueue, running hogs are reweighed with
+  `reweight_eevdf`, and the hog protection cap works with PREEMPT_SHORT.
+- Refresh the kernel config with 107 options added by Arch linux-zen 7.3.8.
+- Build the portable generic, Zen 4 (`znver4`), Zen 5 (`znver5`), and
+  x86-64-v4 variants from the same recipe.
+
 ## 7.2.9.zen1-6 (NanoOS 2.0, 2026-12-09)
 
 - Packages renamed without "linux-": nanoos-gaming, nanoos-gaming-zen,
