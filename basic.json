@@ -1,0 +1,30 @@
+{
+  "schema_version": 1,
+  "product": "NanoOS Basic",
+  "channel": "stable",
+  "version": "1.0",
+  "release_notes_url": "https://nanoosproject.org/news/nanoos-basic-1-0/",
+  "published_at": "2026-12-23T05:26:46Z",
+  "summary": "NanoOS Basic 1.0 is available.",
+  "iso": {
+    "name": "nanoos-basic-2026.12.22-x86_64.iso",
+    "size": 2572451840,
+    "sha256": "f7c3f2f8aa6ca9867e5bffcac86b9c44fd52730868338bd0a4933cc47b656423",
+    "release_url": "https://github.com/falconediz911-stack/NanoRepo/releases/tag/iso-basic-1.0",
+    "parts": [
+      {
+        "name": "nanoos-basic-2026.12.22-x86_64.iso.part-00",
+        "size": 1992294400,
+        "sha256": "752849fa3670248454adc4feb51aa1daf023e5966302dbccc6597e9f5cdf4fdb",
+        "url": "https://github.com/falconediz911-stack/NanoRepo/releases/download/iso-basic-1.0/nanoos-basic-2026.12.22-x86_64.iso.part-00"
+      },
+      {
+        "name": "nanoos-basic-2026.12.22-x86_64.iso.part-01",
+        "size": 580157440,
+        "sha256": "a0534c787a0c2307edb3197bb50fd9f52c51c86fd688912398092b246f36b33b",
+        "url": "https://github.com/falconediz911-stack/NanoRepo/releases/download/iso-basic-1.0/nanoos-basic-2026.12.22-x86_64.iso.part-01"
+      }
+    ],
+    "sha256sums_url": "https://github.com/falconediz911-stack/NanoRepo/releases/download/iso-basic-1.0/SHA256SUMS"
+  }
+}
