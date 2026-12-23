@@ -9,7 +9,7 @@ The official package-source and repository-infrastructure project for **NanoOS**
 NanoOS updates are split into two separate paths:
 
 1. **Apps and system tools → Pacman.** A change in a registered source repository triggers NanoRepo. NanoRepo validates the source event, builds the matching Arch package from its PKGBUILD in a disposable Arch container, signs the package and channel database, and publishes to the configured package host. Clients then use `pacman -Syu`.
-2. **ISO releases → NanoOS Update metadata.** ISOs are published by NanoRepo itself: the GitHub Release `iso-release` holds the ISO parts and signed checksums, and `latest.json` on the `nanoos-iso` branch describes the current ISO. An ISO is not a Pacman package. The NanoOS Update client still needs to consume this separate feed.
+2. **ISO releases → NanoOS Update metadata.** ISOs are published by NanoRepo itself (`tools/nanorepo/publish_iso.py`): each release has its own GitHub Release (`iso-<version>` for NanoOS Gaming, `iso-basic-<version>`, `iso-handheld-<version>`) with the ISO parts and signed checksums, and the `nanoos-iso` branch describes the current ISO of each edition (`latest.json` for Gaming, `basic.json`, `handheld.json`). The main download is https://download.nanoosproject.org; these releases are its mirror. An ISO is not a Pacman package. The NanoOS Update client still needs to consume this separate feed.
 
 See [docs/SOURCE-CONNECTIONS.md](docs/SOURCE-CONNECTIONS.md).
 
