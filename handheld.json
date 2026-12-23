@@ -1,0 +1,30 @@
+{
+  "schema_version": 1,
+  "product": "NanoOS Handheld",
+  "channel": "release-candidate",
+  "version": "1.0-rc1",
+  "release_notes_url": "https://nanoosproject.org/news/nanoos-handheld-1-0-rc/",
+  "published_at": "2026-12-23T05:41:10Z",
+  "summary": "NanoOS Handheld 1.0-rc1 is available.",
+  "iso": {
+    "name": "nanoos-handheld-2026.12.22-x86_64.iso",
+    "size": 2701164544,
+    "sha256": "f3692e45738c677164af16c6fd81aee6eea1d43aafb916e86781d0bd0a55787c",
+    "release_url": "https://github.com/falconediz911-stack/NanoRepo/releases/tag/iso-handheld-1.0-rc1",
+    "parts": [
+      {
+        "name": "nanoos-handheld-2026.12.22-x86_64.iso.part-00",
+        "size": 1992294400,
+        "sha256": "f8267a6588ccb24e2ca93d86d698d3779ecea9a874cb04167f373888a576e0dd",
+        "url": "https://github.com/falconediz911-stack/NanoRepo/releases/download/iso-handheld-1.0-rc1/nanoos-handheld-2026.12.22-x86_64.iso.part-00"
+      },
+      {
+        "name": "nanoos-handheld-2026.12.22-x86_64.iso.part-01",
+        "size": 708870144,
+        "sha256": "8ddb7e1215b856adbe968ab634c783455548e0188a9f49818240b6e5eda2cbba",
+        "url": "https://github.com/falconediz911-stack/NanoRepo/releases/download/iso-handheld-1.0-rc1/nanoos-handheld-2026.12.22-x86_64.iso.part-01"
+      }
+    ],
+    "sha256sums_url": "https://github.com/falconediz911-stack/NanoRepo/releases/download/iso-handheld-1.0-rc1/SHA256SUMS"
+  }
+}
