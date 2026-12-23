@@ -1,36 +1,30 @@
 {
   "schema_version": 1,
-  "product": "NanoOS",
-  "channel": "release",
-  "version": "release",
-  "release_notes_url": "https://nanoosproject.org/#changelog",
-  "published_at": "2026-11-15T19:00:47Z",
-  "summary": "NanoOS Gaming is available.",
+  "product": "NanoOS Gaming",
+  "channel": "stable",
+  "version": "2.0",
+  "release_notes_url": "https://nanoosproject.org/news/nanoos-2-0/",
+  "published_at": "2026-12-23T05:04:37Z",
+  "summary": "NanoOS Gaming 2.0 is available.",
   "iso": {
-    "name": "nanoos-gaming-2026.11.15-x86_64.iso",
-    "size": 5035974656,
-    "sha256": "a7f47b5b15915fac0888b5dd082542f9a154a95127b9349ad324db7857e5a1aa",
-    "release_url": "https://github.com/falconediz911-stack/NanoRepo/releases/tag/iso-release",
+    "name": "nanoos-gaming-2026.12.22-x86_64.iso",
+    "size": 3684728832,
+    "sha256": "0ff1c68cd1d4e4df575afae7a0af231d725c1df4c50796adf70e227bcc90949b",
+    "release_url": "https://github.com/falconediz911-stack/NanoRepo/releases/tag/iso-2.0",
     "parts": [
       {
-        "name": "nanoos-gaming-2026.11.15-x86_64.iso.part-00",
+        "name": "nanoos-gaming-2026.12.22-x86_64.iso.part-00",
         "size": 1992294400,
-        "sha256": "43a442fd6dd2cd3ea72bc2e7d762987ce4f721e45443b7e03c79cf1807e846a4",
-        "url": "https://github.com/falconediz911-stack/NanoRepo/releases/download/iso-release/nanoos-gaming-2026.11.15-x86_64.iso.part-00"
+        "sha256": "20c0444a515deb51db1ed628abbb5600d40542d94b918ac6757fb66fbe5d260c",
+        "url": "https://github.com/falconediz911-stack/NanoRepo/releases/download/iso-2.0/nanoos-gaming-2026.12.22-x86_64.iso.part-00"
       },
       {
-        "name": "nanoos-gaming-2026.11.15-x86_64.iso.part-01",
-        "size": 1992294400,
-        "sha256": "46c521bf9ecbe5e6d67a8f918067c30c5f222d3d55baffbb6fe95b20ad7715d7",
-        "url": "https://github.com/falconediz911-stack/NanoRepo/releases/download/iso-release/nanoos-gaming-2026.11.15-x86_64.iso.part-01"
-      },
-      {
-        "name": "nanoos-gaming-2026.11.15-x86_64.iso.part-02",
-        "size": 1051385856,
-        "sha256": "9ab0cb4d6b28d60a717ee0c21c5e466fc9ccd281987257575e192f2370fa838a",
-        "url": "https://github.com/falconediz911-stack/NanoRepo/releases/download/iso-release/nanoos-gaming-2026.11.15-x86_64.iso.part-02"
+        "name": "nanoos-gaming-2026.12.22-x86_64.iso.part-01",
+        "size": 1692434432,
+        "sha256": "2b37444dbc618d46b72a0e77544f57d9980f59e27336092a7c0319ce2391dacd",
+        "url": "https://github.com/falconediz911-stack/NanoRepo/releases/download/iso-2.0/nanoos-gaming-2026.12.22-x86_64.iso.part-01"
       }
     ],
-    "sha256sums_url": "https://github.com/falconediz911-stack/NanoRepo/releases/download/iso-release/SHA256SUMS"
+    "sha256sums_url": "https://github.com/falconediz911-stack/NanoRepo/releases/download/iso-2.0/SHA256SUMS"
   }
 }
